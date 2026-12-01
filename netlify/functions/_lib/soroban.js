@@ -53,6 +53,10 @@ function rpc() {
   return rpcServer
 }
 
+/** Servidor RPC compartido (también lo usa la lectura del contrato). */
+export const obtenerRpc = () => rpc()
+export { NETWORK_PASSPHRASE }
+
 /** Solo para pruebas: permite inyectar un servidor RPC. */
 export function _setRpc(servidor) {
   rpcServer = servidor
