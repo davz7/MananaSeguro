@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Embudo · Mañana Seguro</title>
+<style>
+  :root { --naranja:#EA7400; --crema:#FFF8EA; --texto:#3b2a1a; --suave:#8a6d52; --linea:#f0dcc0; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--crema); color: var(--texto); }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 48px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .sub { color: var(--suave); margin: 0 0 24px; font-size: 14px; }
+  form, .barra-acciones { display:flex; gap:8px; margin-bottom: 20px; flex-wrap: wrap; align-items:center; }
+  input { flex:1; min-width: 220px; padding:10px 12px; border:1px solid var(--linea); border-radius:8px; font: inherit; }
+  button { padding:10px 16px; border:0; border-radius:8px; background: var(--naranja); color:#fff; font: inherit; font-weight:600; cursor:pointer; }
+  button.secundario { background: transparent; color: var(--naranja); border:1px solid var(--naranja); }
+  .total { display:flex; gap:24px; margin-bottom: 20px; }
+  .kpi b { display:block; font-size: 28px; font-variant-numeric: tabular-nums; }
+  .kpi span { color: var(--suave); font-size: 13px; }
+  .paso { display:grid; grid-template-columns: 110px 1fr 150px; gap:12px; align-items:center; padding:10px 0; border-bottom:1px solid var(--linea); }
+  .nombre { font-weight:600; }
+  .pista { background: #f6e8d3; border-radius: 6px; height: 28px; overflow:hidden; }
+  .relleno { background: var(--naranja); height:100%; border-radius: 6px; min-width: 2px; }
+  .cifras { text-align:right; font-variant-numeric: tabular-nums; font-size: 14px; }
+  .cifras b { font-size: 16px; }
+  .cifras small { display:block; color: var(--suave); }
+  .error { background:#fde8e0; color:#9a3b12; padding:10px 12px; border-radius:8px; margin-bottom: 16px; }
+  .nota { color: var(--suave); font-size: 12px; margin-top: 20px; }
+  [hidden] { display:none !important; }
+  @media (max-width: 560px) { .paso { grid-template-columns: 1fr; } .cifras { text-align:left; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Embudo de la app</h1>
+  <p class="sub">Instalaciones únicas por paso, sin datos personales.</p>
+
+  <form id="acceso">
+    <input id="token" type="password" placeholder="Token del tablero" autocomplete="off" required>
+    <button type="submit">Entrar</button>
+  </form>
+
+  <div id="error" class="error" role="alert" hidden></div>
+
+  <section id="tablero" hidden>
+    <div class="barra-acciones">
+      <button id="actualizar" class="secundario" type="button">Actualizar</button>
+      <button id="salir" class="secundario" type="button">Salir</button>
+      <span id="hora" class="sub" style="margin:0"></span>
+    </div>
+    <div class="total">
+      <div class="kpi"><b id="kpi-registro">–</b><span>registros</span></div>
+      <div class="kpi"><b id="kpi-deposito">–</b><span>con depósito</span></div>
+      <div class="kpi"><b id="kpi-conv">–</b><span>conversión total</span></div>
+    </div>
+    <div id="pasos" role="list"></div>
+    <p class="nota">Cada instalación cuenta una vez por paso. "% del anterior" muestra dónde se pierde gente.</p>
+  </section>
+</main>
+
+<script>
+  const NOMBRES = { registro: 'Registro', perfil: 'Perfil', meta: 'Meta', monto: 'Monto', deposito: 'Depósito' };
+  const $ = (id) => document.getElementById(id);
+  const fmt = (n) => (n === null ? '–' : `${n.toLocaleString('es-MX')} %`);
+
+  function token() { try { return sessionStorage.getItem('embudo-token'); } catch { return null; } }
+  function guardarToken(t) { try { t ? sessionStorage.setItem('embudo-token', t) : sessionStorage.removeItem('embudo-token'); } catch {} }
+
+  function mostrarError(msg) { $('error').textContent = msg; $('error').hidden = !msg; }
+
+  async function cargar() {
+    const t = token();
+    if (!t) return;
+    mostrarError('');
+    try {
+      const r = await fetch('/api/embudo/resumen', { headers: { 'x-tablero-token': t } });
+      if (r.status === 401) { guardarToken(null); throw new Error('Token incorrecto.'); }
+      if (!r.ok) throw new Error('No se pudo leer el embudo. Intenta de nuevo.');
+      pintar(await r.json());
+    } catch (e) {
+      mostrarError(e.message);
+      $('acceso').hidden = !!token(); $('tablero').hidden = !token();
+    }
+  }
+
+  function pintar({ pasos, generadoEn }) {
+    $('acceso').hidden = true; $('tablero').hidden = false;
+    const max = Math.max(1, ...pasos.map((p) => p.instalaciones));
+    const cont = $('pasos'); cont.textContent = '';
+    for (const p of pasos) {
+      const fila = document.createElement('div'); fila.className = 'paso'; fila.setAttribute('role', 'listitem');
+      const nombre = document.createElement('div'); nombre.className = 'nombre'; nombre.textContent = NOMBRES[p.paso] ?? p.paso;
+      const pista = document.createElement('div'); pista.className = 'pista';
+      const relleno = document.createElement('div'); relleno.className = 'relleno';
+      relleno.style.width = `${(p.instalaciones / max) * 100}%`;
+      pista.appendChild(relleno);
+      const cifras = document.createElement('div'); cifras.className = 'cifras';
+      const b = document.createElement('b'); b.textContent = p.instalaciones.toLocaleString('es-MX');
+      const s = document.createElement('small');
+      s.textContent = p.paso === 'registro' ? 'base' : `${fmt(p.desdeAnterior)} del anterior`;
+      cifras.append(b, s);
+      fila.setAttribute('aria-label', `${nombre.textContent}: ${p.instalaciones} instalaciones`);
+      fila.append(nombre, pista, cifras);
+      cont.appendChild(fila);
+    }
+    const reg = pasos.find((p) => p.paso === 'registro'), dep = pasos.find((p) => p.paso === 'deposito');
+    $('kpi-registro').textContent = reg.instalaciones.toLocaleString('es-MX');
+    $('kpi-deposito').textContent = dep.instalaciones.toLocaleString('es-MX');
+    $('kpi-conv').textContent = fmt(dep.desdeRegistro);
+    $('hora').textContent = `Actualizado ${new Date(generadoEn).toLocaleString('es-MX')}`;
+  }
+
+  $('acceso').addEventListener('submit', (e) => { e.preventDefault(); guardarToken($('token').value.trim()); $('token').value = ''; cargar(); });
+  $('actualizar').addEventListener('click', cargar);
+  $('salir').addEventListener('click', () => { guardarToken(null); $('tablero').hidden = true; $('acceso').hidden = false; });
+  cargar();
+</script>
+</body>
+</html>
