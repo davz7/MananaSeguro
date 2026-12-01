@@ -18,7 +18,7 @@ export function crearSupabaseMock(resolver) {
       // Registra y sigue encadenando.
       ...Object.fromEntries(
         [
-          'from', 'select', 'insert', 'update', 'delete',
+          'from', 'select', 'insert', 'upsert', 'update', 'delete',
           'eq', 'neq', 'or', 'order', 'limit',
         ].map((metodo) => [
           metodo,
