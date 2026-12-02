@@ -69,6 +69,16 @@
   status = 200
 
 [[redirects]]
+  from = "/api/embudo/resumen"
+  to = "/.netlify/functions/embudo/resumen"
+  status = 200
+
+[[redirects]]
+  from = "/api/embudo"
+  to = "/.netlify/functions/embudo"
+  status = 200
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
