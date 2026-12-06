@@ -279,3 +279,18 @@ describe('ejecutarIntent — fallos de red y de contrato', () => {
     vi.useRealTimers()
   })
 })
+
+describe('ejecutarIntent — consulta tras el envío', () => {
+  it('si getTransaction lanza una vez, sigue sondeando y devuelve el hash', async () => {
+    let llamadas = 0
+    const original = rpcSim.servidor.getTransaction
+    rpcSim.servidor.getTransaction = async () => {
+      llamadas++
+      if (llamadas === 1) throw new Error('Bad union switch: 4')
+      return original()
+    }
+    const r = await ejecutarIntent({ type: 'deposit', amountUsdc: 2, lockYears: 5 }, usuario)
+    expect(r.hash).toBe('hash-de-prueba')
+    expect(llamadas).toBe(2)
+  })
+})
