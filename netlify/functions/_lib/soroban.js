@@ -190,7 +190,16 @@ async function enviarYEsperar(transaccion) {
   const limite = Date.now() + ESPERA_MAX_MS
 
   while (Date.now() < limite) {
-    const resultado = await rpc().getTransaction(hash)
+    let resultado
+    try {
+      resultado = await rpc().getTransaction(hash)
+    } catch {
+      // La transacción ya se envió: un fallo al consultar NO dice que haya
+      // fallado. Se sigue sondeando y, si no se aclara, sale como TIMEOUT
+      // (nunca como INTERNAL, que la marcaría fallida y permitiría repetirla).
+      await new Promise((r) => setTimeout(r, INTERVALO_SONDEO_MS))
+      continue
+    }
 
     if (resultado.status === 'SUCCESS') return hash
     if (resultado.status === 'FAILED') {

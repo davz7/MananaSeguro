@@ -207,7 +207,12 @@ async function handlerConSesion(event, usuarioId) {
       await marcarFallido(supabase, idempotencyKey, codigo)
     }
 
-    log.warn('Intención no completada', { idempotencyKey, code: codigo })
+    // El detalle no lleva llaves: son mensajes del SDK, del RPC o del contrato.
+    log.warn('Intención no completada', {
+      idempotencyKey,
+      code: codigo,
+      detail: err?.message?.slice(0, 300),
+    })
     return error(codigo)
   }
 }
