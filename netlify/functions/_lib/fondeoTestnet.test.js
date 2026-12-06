@@ -8,6 +8,7 @@ import {
   ID_TESORERIA,
   MONTO_FONDEO_USDC,
   USDC_TESTNET,
+  leerRaizHorizonReal,
 } from './fondeoTestnet.js'
 import { crearSupabaseMock } from './testing/supabaseMock.js'
 
@@ -70,7 +71,6 @@ function escenario({
   const noEncontrada = () => new StellarSdk.NotFoundError('not found', { status: 404 })
   const horizon = {
     modoEnvio: 'ok', // 'ok' | 'timeout' | 'rechazo'
-    root: vi.fn(async () => ({ network_passphrase: red.horizon })),
     loadAccount: vi.fn(async (pk) => {
       const c = cuentas[pk]
       if (!c) throw noEncontrada()
@@ -106,6 +106,8 @@ function escenario({
     return { ok: true, status: 200 }
   })
 
+  const leerRaizHorizon = vi.fn(async () => ({ network_passphrase: red.horizon }))
+
   const contextosKms = []
   const withSeed = vi.fn(async (registro, contexto, operacion) => {
     contextosKms.push(contexto)
@@ -138,8 +140,8 @@ function escenario({
     }),
   }
 
-  const deps = { repo, horizon, rpc, fetchImpl, withSeed, ahora: () => AHORA, env: ENV_TESTNET }
-  return { deps, repo, horizon, rpc, fetchImpl, withSeed, contextosKms, enviados, usuario, filaTesoreria, cuentas, txs }
+  const deps = { repo, horizon, rpc, fetchImpl, leerRaizHorizon, withSeed, ahora: () => AHORA, env: ENV_TESTNET }
+  return { deps, repo, horizon, rpc, fetchImpl, leerRaizHorizon, withSeed, contextosKms, enviados, usuario, filaTesoreria, cuentas, txs }
 }
 
 const pagosDe = (enviados) =>
@@ -153,7 +155,7 @@ describe('red', () => {
     await expect(prepararCuenta('u-1', { ...e.deps, env: {} })).rejects.toMatchObject({
       code: 'NETWORK_NOT_TESTNET',
     })
-    expect(e.horizon.root).not.toHaveBeenCalled()
+    expect(e.leerRaizHorizon).not.toHaveBeenCalled()
     expect(e.repo.cargarUsuario).not.toHaveBeenCalled()
     expect(e.withSeed).not.toHaveBeenCalled()
   })
@@ -413,5 +415,18 @@ describe('crearRepoSupabase.reclamar', () => {
   it('cualquier otro error de inserción se propaga', async () => {
     const { repo } = repoCon([{ data: null, error: { code: '42P01', message: 'no existe la tabla' } }])
     await expect(repo.reclamar('u-1', opciones)).rejects.toThrow('no existe la tabla')
+  })
+})
+
+describe('leerRaizHorizonReal', () => {
+  it('lee network_passphrase de la raíz de Horizon con fetch', async () => {
+    const f = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ network_passphrase: TESTNET }) }))
+    await expect(leerRaizHorizonReal(f, 'https://horizon.test')).resolves.toEqual({ network_passphrase: TESTNET })
+    expect(f).toHaveBeenCalledWith('https://horizon.test', expect.anything())
+  })
+
+  it('si Horizon no responde 200, falla como SUBMISSION_FAILED', async () => {
+    const f = vi.fn(async () => ({ ok: false, status: 503 }))
+    await expect(leerRaizHorizonReal(f)).rejects.toMatchObject({ code: 'SUBMISSION_FAILED' })
   })
 })

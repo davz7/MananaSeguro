@@ -23,6 +23,7 @@ import {
   crearRepoSupabase,
   FondeoError,
   HORIZON_TESTNET,
+  leerRaizHorizonReal,
   prepararCuenta,
 } from './_lib/fondeoTestnet.js'
 
@@ -85,6 +86,7 @@ export function dependenciasReales() {
       process.env.SOROBAN_RPC_URL || 'https://soroban-testnet.stellar.org'
     ),
     fetchImpl: fetch,
+    leerRaizHorizon: () => leerRaizHorizonReal(fetch),
     withSeed,
   }
 }
