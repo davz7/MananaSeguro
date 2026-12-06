@@ -31,8 +31,8 @@ describe('POST /api/cuenta/preparar', () => {
 
   it('fuera de testnet responde 503 con mensaje genérico y no consulta la red', async () => {
     delete process.env.STELLAR_NETWORK_PASSPHRASE
-    const horizon = { root: vi.fn() }
-    const handler = crearHandler(() => ({ horizon, rpc: {}, repo: {}, withSeed: vi.fn() }))
+    const leerRaizHorizon = vi.fn()
+    const handler = crearHandler(() => ({ leerRaizHorizon, rpc: {}, repo: {}, withSeed: vi.fn() }))
 
     const r = await handler(await eventoConSesion())
     const cuerpo = JSON.parse(r.body)
@@ -40,6 +40,6 @@ describe('POST /api/cuenta/preparar', () => {
     expect(r.statusCode).toBe(503)
     expect(cuerpo.code).toBe('NETWORK_NOT_TESTNET')
     expect(cuerpo.message).not.toMatch(/testnet|passphrase/i)
-    expect(horizon.root).not.toHaveBeenCalled()
+    expect(leerRaizHorizon).not.toHaveBeenCalled()
   })
 })

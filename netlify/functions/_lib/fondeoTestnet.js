@@ -38,6 +38,12 @@ export const UMBRAL_ALERTA_USDC = 25
 // Fijos a testnet a propósito: no se leen del entorno para que una variable
 // mal puesta no pueda apuntarlos a mainnet.
 export const HORIZON_TESTNET = 'https://horizon-testnet.stellar.org'
+/** Lee la raíz de Horizon (trae network_passphrase). */
+export async function leerRaizHorizonReal(fetchImpl = fetch, url = HORIZON_TESTNET) {
+  const res = await fetchImpl(url, { headers: { Accept: 'application/json' } })
+  if (!res.ok) throw new FondeoError('SUBMISSION_FAILED', `Horizon respondió ${res.status}`)
+  return res.json()
+}
 export const FRIENDBOT_URL = 'https://friendbot.stellar.org'
 
 const TESTNET = StellarSdk.Networks.TESTNET
@@ -70,8 +76,8 @@ export function assertTestnetConfigurado(env = process.env) {
  * Pregunta a los servidores en qué red están. Cubre el caso de que
  * SOROBAN_RPC_URL apunte a mainnet aunque la passphrase diga testnet.
  */
-export async function verificarRedTestnet({ horizon, rpc }) {
-  const [raiz, red] = await Promise.all([horizon.root(), rpc.getNetwork()])
+export async function verificarRedTestnet({ leerRaizHorizon, rpc }) {
+  const [raiz, red] = await Promise.all([leerRaizHorizon(), rpc.getNetwork()])
   if (raiz?.network_passphrase !== TESTNET) {
     throw new FondeoError('NETWORK_NOT_TESTNET', 'Horizon no está en testnet')
   }
@@ -143,6 +149,8 @@ async function enviar(horizon, tx) {
  * @param {object} deps.horizon    StellarSdk.Horizon.Server (testnet)
  * @param {object} deps.rpc        StellarSdk.rpc.Server
  * @param {typeof fetch} deps.fetchImpl
+ * @param {() => Promise<object>} deps.leerRaizHorizon  JSON de la raíz de Horizon
+ *        (Horizon.Server del SDK no expone la raíz; trae network_passphrase)
  * @param {Function} deps.withSeed (registro, contexto, operacion) => Promise
  * @param {object} [deps.log]
  * @param {() => number} [deps.ahora]
@@ -154,6 +162,7 @@ export async function prepararCuenta(usuarioId, deps) {
     horizon,
     rpc,
     fetchImpl,
+    leerRaizHorizon,
     withSeed,
     log = { info() {}, warn() {}, error() {} },
     ahora = Date.now,
@@ -162,7 +171,7 @@ export async function prepararCuenta(usuarioId, deps) {
 
   // 1. Red: antes de tocar la base de datos o cualquier llave.
   assertTestnetConfigurado(env)
-  await verificarRedTestnet({ horizon, rpc })
+  await verificarRedTestnet({ leerRaizHorizon, rpc })
 
   // 2. Usuario.
   const usuario = await repo.cargarUsuario(usuarioId)
