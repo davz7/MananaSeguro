@@ -14,6 +14,7 @@ import { createLogger, errorBody } from './_lib/logger.js'
 import { withSession } from './_lib/session.js'
 import { ejecutarIntent, IntentError } from './_lib/soroban.js'
 import { assertPuedeOperar, CuentaInactivaError } from './_lib/cuenta.js'
+import { withSentry } from './_lib/sentry.node.js'
 
 const CORS_HEADERS = {
   'Content-Type': 'application/json',
@@ -228,9 +229,11 @@ async function marcarFallido(supabase, idempotencyKey, codigo) {
     .eq('idempotency_key', idempotencyKey)
 }
 
-export async function handler(event, context) {
+async function handlerImpl(event, context) {
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 200, headers: CORS_HEADERS, body: '' }
   }
   return withSession(handlerConSesion)(event, context)
 }
+
+export const handler = withSentry(handlerImpl)

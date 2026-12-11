@@ -12,6 +12,8 @@
 // ya acumulado (1.16), por lo que cualquier cálculo desde el precio
 // del token en Stellar da resultados incorrectos (~14%).
 
+import { withSentry, Sentry, flushSentry } from "./_lib/sentry.node.js";
+
 const CORS_HEADERS = {
   'Content-Type': 'application/json',
   'Access-Control-Allow-Origin': '*',
@@ -22,7 +24,7 @@ const CORS_HEADERS = {
 // Ajustar si Etherfuse cambia su modelo de comisiones
 const ETHERFUSE_SPREAD = 0.9
 
-export async function handler() {
+async function handlerImpl() {
 
   // ── Banxico SIE API — SF43936 = CETES 28 días tasa de rendimiento ──────────
   try {
@@ -66,7 +68,9 @@ export async function handler() {
     }
 
   } catch (err) {
-    console.warn('[cetes-rate] Banxico falló, usando fallback:', err.message)
+    console.warn('[cetes-rate] Banxico falló, usando fallback')
+    Sentry.captureException(err)
+    await flushSentry(2000)
 
     // Fallback: última tasa conocida
     // Actualizar manualmente si la tasa cambia significativamente
@@ -79,8 +83,10 @@ export async function handler() {
         tasaBruta: 6.5,
         tasaUsuarioEtherfuse: 5.6,
         source: 'fallback',
-        error: err.message,
+        error: 'Servicio no disponible',
       }),
     }
   }
 }
+
+export const handler = withSentry(handlerImpl)

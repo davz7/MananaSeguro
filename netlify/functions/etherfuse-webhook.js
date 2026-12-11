@@ -7,6 +7,7 @@ import { createHmac, timingSafeEqual } from 'crypto'
 import { createLogger, errorBody } from './_lib/logger.js'
 import { canTransition } from './_lib/orderStateMachine.js'
 import { ejecutarIntent, IntentError } from './_lib/soroban.js'
+import { withSentry } from './_lib/sentry.node.js'
 
 
 //  Constantes 
@@ -171,7 +172,7 @@ async function handleOrderUpdated(payload, supabase, log) {
 
 //  Handler principal ──
 
-export async function handler(event) {
+async function handlerImpl(event) {
   const log = createLogger('etherfuse-webhook')
 
   // Solo acepta POST
@@ -272,3 +273,5 @@ export async function handler(event) {
     body: JSON.stringify({ received: true }),
   }
 }
+
+export const handler = withSentry(handlerImpl)
