@@ -1,6 +1,8 @@
 import * as StellarSdk from '@stellar/stellar-sdk'
 import { withSeed } from './custody.js'
 import { traducirErrorContrato } from './erroresContrato.js'
+import { leerSaldoUsdc, stroopsATexto } from './lecturaContrato.js'
+import { USDC_TESTNET } from './fondeoTestnet.js'
 
 /**
  * Construcción, firma y envío de transacciones Soroban del lado del servidor.
@@ -26,6 +28,10 @@ export const STROOP = 10_000_000
 const RPC_URL = process.env.SOROBAN_RPC_URL || 'https://soroban-testnet.stellar.org'
 const NETWORK_PASSPHRASE =
   process.env.STELLAR_NETWORK_PASSPHRASE || StellarSdk.Networks.TESTNET
+
+/** Contrato del token USDC (SAC). Es el mismo activo que reparte el fondeo de T03. */
+export const USDC_CONTRACT_ID =
+  process.env.USDC_CONTRACT_ID || USDC_TESTNET.contractId(NETWORK_PASSPHRASE)
 
 // Límites de la intención. Son validación de entrada, no reglas de negocio:
 // las reglas del producto (comisiones, restricciones de retiro) están fuera
@@ -139,7 +145,7 @@ export function validarIntent(intent) {
 // Ejecución
 // ---------------------------------------------------------------------
 
-async function construirYSimular(address, operacion) {
+async function construirYSimular(address, operacion, funcion) {
   let cuenta
   try {
     cuenta = await rpc().getAccount(address)
@@ -166,7 +172,8 @@ async function construirYSimular(address, operacion) {
     // SIMULATION_FAILED en lugar de adivinarse.
     const { codigo, detalle } = traducirErrorContrato(
       String(simulacion.error),
-      CONTRACT_ID
+      CONTRACT_ID,
+      funcion
     )
     throw new IntentError(codigo, detalle)
   }
@@ -238,7 +245,26 @@ export async function ejecutarIntent(intent, usuario) {
     ...definicion.args(intent, address)
   )
 
-  const transaccion = await construirYSimular(address, operacion)
+  // Antes de simular un depósito se revisa que el USDC alcance. Sin esto, el
+  // rechazo llega como un número del contrato del token que se puede
+  // confundir con uno nuestro. Si el saldo no se puede leer, se sigue: la
+  // simulación decide.
+  if (intent.type === 'deposit') {
+    const disponible = await leerSaldoUsdc(address, {
+      rpc: rpc(),
+      usdcContratoId: USDC_CONTRACT_ID,
+      passphrase: NETWORK_PASSPHRASE,
+    })
+    const pedido = BigInt(montoAStroops(intent.amountUsdc, 'amountUsdc'))
+    if (disponible !== null && disponible < pedido) {
+      throw new IntentError(
+        'INSUFFICIENT_BALANCE',
+        `USDC disponible ${stroopsATexto(disponible)}, depósito ${stroopsATexto(pedido)}`
+      )
+    }
+  }
+
+  const transaccion = await construirYSimular(address, operacion, definicion.funcion)
 
   // La semilla existe en memoria solo dentro de este callback. withSeed la
   // pone a ceros al salir, también si la firma lanza.
