@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/node";
 
 const SENSITIVE_KEYS = [
+  "key",
   "password",
   "pass",
   "token",
@@ -8,6 +9,13 @@ const SENSITIVE_KEYS = [
   "refreshtoken",
   "secret",
   "apikey",
+  "api_key",
+  "api-key",
+  "access_token",
+  "refresh_token",
+  "private_key",
+  "access_key",
+  "client_secret",
   "authorization",
   "cookie",
   "email",
@@ -25,19 +33,67 @@ const SENSITIVE_KEYS = [
   "monto",
 ];
 
+// Parámetros de query string que se consideran sensibles (comparación case-insensitive)
+const SENSITIVE_QUERY_PARAMS = new Set([
+  "token",
+  "access_token",
+  "refresh_token",
+  "api_key",
+  "apikey",
+  "key",
+  "secret",
+  "password",
+  "passwd",
+  "auth",
+  "session",
+  "jwt",
+  "code",
+]);
+
+// Substrings de nombre de header que hacen que el header se elimine del evento
+const SENSITIVE_HEADER_PATTERNS = [
+  "authorization",
+  "cookie",
+  "token",
+  "secret",
+  "api-key",
+  "apikey",
+  "key",
+  "auth",
+];
+
+function redactSensitiveUrlParams(value) {
+  if (typeof value !== "string") {
+    return value;
+  }
+  return value.replace(/(^|[?&])([^=&\s/?#]+)=([^&\s]*)/g, (match, prefix, name) => {
+    if (SENSITIVE_QUERY_PARAMS.has(name.toLowerCase())) {
+      return prefix + name + "=[REDACTED]";
+    }
+    return match;
+  });
+}
+
+function redactStringValue(value) {
+  if (typeof value !== "string") {
+    return value;
+  }
+  if (/^Bearer\s+/i.test(value)) {
+    return "Bearer [REDACTED]";
+  }
+  if (/^[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+$/.test(value)) {
+    return "[REDACTED_JWT]";
+  }
+  return redactSensitiveUrlParams(value);
+}
+
 function redactSensitiveData(value, seen = new WeakSet()) {
   if (value === null || value === undefined) {
     return value;
   }
 
   if (typeof value === "string") {
-    if (/^Bearer\s+/i.test(value)) {
-      return "Bearer [REDACTED]";
-    }
-    if (/^[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+$/.test(value)) {
-      return "[REDACTED_JWT]";
-    }
-    return value;
+    return redactStringValue(value);
   }
 
   if (typeof value !== "object") {
@@ -64,6 +120,109 @@ function redactSensitiveData(value, seen = new WeakSet()) {
   return sanitized;
 }
 
+function isSensitiveHeaderName(name) {
+  if (typeof name !== "string") {
+    return false;
+  }
+  const lower = name.toLowerCase();
+  return SENSITIVE_HEADER_PATTERNS.some((pattern) => lower.includes(pattern));
+}
+
+function redactRequestHeaders(headers) {
+  if (!headers) {
+    return headers;
+  }
+  if (Array.isArray(headers)) {
+    return headers.filter(
+      (header) => header && typeof header === "object" && !isSensitiveHeaderName(header.name)
+    );
+  }
+  if (typeof headers !== "object") {
+    return headers;
+  }
+  const result = {};
+  for (const [name, value] of Object.entries(headers)) {
+    if (!isSensitiveHeaderName(name)) {
+      result[name] = value;
+    }
+  }
+  return result;
+}
+
+function extractBreadcrumbList(breadcrumbs) {
+  if (Array.isArray(breadcrumbs)) {
+    return breadcrumbs;
+  }
+  if (breadcrumbs && typeof breadcrumbs === "object") {
+    if (Array.isArray(breadcrumbs.values)) {
+      return breadcrumbs.values;
+    }
+    if (Array.isArray(breadcrumbs.items)) {
+      return breadcrumbs.items;
+    }
+  }
+  return [];
+}
+
+function redactBreadcrumbs(breadcrumbs) {
+  if (!breadcrumbs) {
+    return breadcrumbs;
+  }
+  return extractBreadcrumbList(breadcrumbs).map((breadcrumb) => {
+    if (!breadcrumb || typeof breadcrumb !== "object") {
+      return breadcrumb;
+    }
+    if (typeof breadcrumb.message === "string") {
+      breadcrumb.message = redactStringValue(breadcrumb.message);
+    }
+    if (breadcrumb.data !== undefined && breadcrumb.data !== null) {
+      breadcrumb.data = redactSensitiveData(breadcrumb.data);
+    }
+    return breadcrumb;
+  });
+}
+
+function redactExceptionValue(entry) {
+  if (!entry || typeof entry !== "object") {
+    return entry;
+  }
+  if (typeof entry.value === "string") {
+    entry.value = redactStringValue(entry.value);
+  } else if (entry.value !== null && typeof entry.value === "object") {
+    entry.value = redactSensitiveData(entry.value);
+  }
+  if (Array.isArray(entry.stacktrace)) {
+    entry.stacktrace = entry.stacktrace.map((frame) => redactSensitiveData(frame));
+  }
+  return entry;
+}
+
+function redactExceptions(exception) {
+  if (!exception || typeof exception !== "object") {
+    return exception;
+  }
+  if (Array.isArray(exception)) {
+    return exception.map((entry) => redactExceptionValue(entry));
+  }
+  if (Array.isArray(exception.values)) {
+    return {
+      ...exception,
+      values: exception.values.map((entry) => redactExceptionValue(entry)),
+    };
+  }
+  return exception;
+}
+
+export async function flushSentry(timeout = 2000) {
+  try {
+    if (typeof Sentry.flush === "function") {
+      await Sentry.flush(timeout);
+    }
+  } catch {
+    // best-effort: el flush nunca debe romper el flujo
+  }
+}
+
 if (process.env.SENTRY_DSN && !globalThis.__SENTRY_NODE_INITIALIZED__) {
   globalThis.__SENTRY_NODE_INITIALIZED__ = true;
   Sentry.init({
@@ -78,10 +237,13 @@ if (process.env.SENTRY_DSN && !globalThis.__SENTRY_NODE_INITIALIZED__) {
 
       if (event.request) {
         if (event.request.headers) {
-          delete event.request.headers.Authorization;
-          delete event.request.headers.authorization;
-          delete event.request.headers.Cookie;
-          delete event.request.headers.cookie;
+          event.request.headers = redactRequestHeaders(event.request.headers);
+        }
+        if (event.request.url) {
+          event.request.url = redactSensitiveUrlParams(event.request.url);
+        }
+        if (event.request.query_string) {
+          event.request.query_string = redactSensitiveUrlParams(event.request.query_string);
         }
         if (event.request.cookies) {
           event.request.cookies = "[REDACTED]";
@@ -90,14 +252,18 @@ if (process.env.SENTRY_DSN && !globalThis.__SENTRY_NODE_INITIALIZED__) {
           event.request.data = redactSensitiveData(event.request.data);
         }
       }
-
+      if (event.breadcrumbs) {
+        event.breadcrumbs = redactBreadcrumbs(event.breadcrumbs);
+      }
+      if (event.exception) {
+        event.exception = redactExceptions(event.exception);
+      }
       if (event.contexts) {
         event.contexts = redactSensitiveData(event.contexts);
       }
       if (event.extra) {
         event.extra = redactSensitiveData(event.extra);
       }
-
       return event;
     },
   });
@@ -109,7 +275,7 @@ export function withSentry(handler) {
       return await handler(event, context);
     } catch (error) {
       Sentry.captureException(error);
-      await Sentry.flush(2000);
+      await flushSentry(2000);
       throw error;
     }
   };
