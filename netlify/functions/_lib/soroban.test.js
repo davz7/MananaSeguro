@@ -39,6 +39,14 @@ function crearKmsSimulado() {
   }
 }
 
+function funcionDe(tx) {
+  try {
+    return String(tx.operations[0].func.invokeContract.functionName)
+  } catch {
+    return ''
+  }
+}
+
 // ---------------------------------------------------------------------
 // RPC simulado. Registra la transacción enviada para poder inspeccionarla.
 // ---------------------------------------------------------------------
@@ -57,6 +65,15 @@ function crearRpcSimulado(opciones = {}) {
         return cuenta
       },
       async simulateTransaction(tx) {
+        // Lectura del saldo de USDC (función `balance` del token): responde
+        // con el saldo configurado, en la forma ya parseada que da el SDK.
+        if (opciones.saldoUsdc !== undefined && funcionDe(tx) === 'balance') {
+          estado.lecturasSaldo = (estado.lecturasSaldo ?? 0) + 1
+          return {
+            latestLedger: 1,
+            result: { retval: StellarSdk.nativeToScVal(BigInt(opciones.saldoUsdc), { type: 'i128' }) },
+          }
+        }
         estado.simuladas.push(tx)
         if (opciones.simulacionFalla) {
           return { error: 'HostError: contrato rechazó la llamada' }
@@ -277,6 +294,40 @@ describe('ejecutarIntent — fallos de red y de contrato', () => {
     await vi.advanceTimersByTimeAsync(35_000)
     await esperado
     vi.useRealTimers()
+  })
+})
+
+describe('ejecutarIntent — saldo de USDC antes de depositar', () => {
+  it('INSUFFICIENT_BALANCE si el USDC no alcanza, sin simular, firmar ni enviar', async () => {
+    // Caso real: 5 USDC de fondeo, 4 ya en el contrato, queda 1 y se piden 2.
+    const sim = crearRpcSimulado({ saldoUsdc: STROOP })
+    _setRpc(sim.servidor)
+    await expect(
+      ejecutarIntent({ type: 'deposit', amountUsdc: 2, lockYears: 20 }, usuario)
+    ).rejects.toMatchObject({ code: 'INSUFFICIENT_BALANCE' })
+    expect(sim.estado.lecturasSaldo).toBe(1)
+    expect(sim.estado.simuladas).toHaveLength(0)
+    expect(sim.estado.enviadas).toHaveLength(0)
+  })
+
+  it('deposita si el USDC alcanza justo', async () => {
+    const sim = crearRpcSimulado({ saldoUsdc: 2 * STROOP })
+    _setRpc(sim.servidor)
+    const r = await ejecutarIntent({ type: 'deposit', amountUsdc: 2, lockYears: 20 }, usuario)
+    expect(r.hash).toBe('hash-de-prueba')
+  })
+
+  it('si el saldo no se puede leer, no bloquea: decide la simulación', async () => {
+    // El RPC simulado por defecto no responde a `balance` con un valor.
+    const r = await ejecutarIntent({ type: 'deposit', amountUsdc: 2, lockYears: 20 }, usuario)
+    expect(r.hash).toBe('hash-de-prueba')
+  })
+
+  it('no revisa el saldo en operaciones que no son depósito', async () => {
+    const sim = crearRpcSimulado({ saldoUsdc: 0 })
+    _setRpc(sim.servidor)
+    await ejecutarIntent({ type: 'withdraw' }, usuario)
+    expect(sim.estado.lecturasSaldo).toBeUndefined()
   })
 })
 

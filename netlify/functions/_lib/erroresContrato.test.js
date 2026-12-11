@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { traducirErrorContrato, ERRORES_CONTRATO } from './erroresContrato.js'
+import { traducirErrorContrato, ERRORES_CONTRATO, ERRORES_POR_FUNCION } from './erroresContrato.js'
 
 const CONTRATO_AHORRO = 'CA4M25CNPPXIPLXZLJZQBPAOKY5REKUOFNJVTMGJ4RKK4QYNIYIG6NLP'
 const CONTRATO_TOKEN = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA'
@@ -98,5 +98,52 @@ Event log:
   it('tolera un mensaje vacío o nulo', () => {
     expect(traducirErrorContrato(null).codigo).toBe('SIMULATION_FAILED')
     expect(traducirErrorContrato('').codigo).toBe('SIMULATION_FAILED')
+  })
+})
+
+describe('según la función que se llamó', () => {
+  // Desde stellar-sdk 17 el error puede llegar sin el registro de eventos:
+  // sin la frase del token y sin el id del contrato que falló.
+  const corto = (n) => `HostError: Error(Contract, #${n})`
+
+  it('en un depósito, un #10 sin más contexto NO es un error de préstamo', () => {
+    // Era el caso real: depositar sin USDC suficiente mostraba
+    // «No cumples las condiciones para este préstamo».
+    const r = traducirErrorContrato(corto(10), CONTRATO_AHORRO, 'depositar')
+    expect(r.codigo).not.toBe('LOAN_NOT_ELIGIBLE')
+    expect(r.codigo).toBe('SIMULATION_FAILED')
+  })
+
+  it('en un depósito, ningún error de préstamo (#5, #6, #7, #9, #10) se traduce como tal', () => {
+    for (const n of [5, 6, 7, 9, 10]) {
+      expect(traducirErrorContrato(delContratoAhorro(n), CONTRATO_AHORRO, 'depositar').codigo).toBe(
+        'SIMULATION_FAILED'
+      )
+    }
+  })
+
+  it('en un depósito, los errores propios de depositar se siguen traduciendo', () => {
+    expect(traducirErrorContrato(delContratoAhorro(1), CONTRATO_AHORRO, 'depositar').codigo).toBe(
+      'AMOUNT_BELOW_MINIMUM'
+    )
+    expect(traducirErrorContrato(delContratoAhorro(2), CONTRATO_AHORRO, 'depositar').codigo).toBe(
+      'INVALID_INTENT'
+    )
+  })
+
+  it('al pagar un préstamo, el #10 sí es PrestamoYaLiquidado', () => {
+    const r = traducirErrorContrato(delContratoAhorro(10), CONTRATO_AHORRO, 'pagar_prestamo')
+    expect(r).toEqual({ codigo: 'LOAN_NOT_ELIGIBLE', detalle: 'PrestamoYaLiquidado' })
+  })
+
+  it('las frases del token se reconocen en cualquier función', () => {
+    expect(traducirErrorContrato(SIN_SALDO, CONTRATO_AHORRO, 'depositar').codigo).toBe('INSUFFICIENT_BALANCE')
+    expect(traducirErrorContrato(SIN_TRUSTLINE, CONTRATO_AHORRO, 'depositar').codigo).toBe('TRUSTLINE_MISSING')
+  })
+
+  it('cada número de ERRORES_POR_FUNCION existe en el enum del contrato', () => {
+    for (const numeros of Object.values(ERRORES_POR_FUNCION)) {
+      for (const n of numeros) expect(ERRORES_CONTRATO[n]).toBeDefined()
+    }
   })
 })
