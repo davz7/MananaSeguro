@@ -73,7 +73,7 @@ function redactSensitiveData(value, seen = new WeakSet()) {
 Sentry.init({
   dsn: import.meta.env.VITE_SENTRY_DSN,
   sendDefaultPii: false,
-  beforeSend(event, hint) {
+  beforeSend(event) {
     if (event.user) {
       event.user = {
         id: event.user.id ? redactSensitiveData(event.user.id) : undefined,
