@@ -96,7 +96,11 @@ Sentry.init({
     }
 
     if (event.contexts) {
+      const reactContext = event.contexts.react;
       event.contexts = redactSensitiveData(event.contexts);
+      if (reactContext) {
+        event.contexts.react = reactContext;
+      }
     }
     if (event.extra) {
       event.extra = redactSensitiveData(event.extra);

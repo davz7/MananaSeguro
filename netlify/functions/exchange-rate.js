@@ -1,3 +1,4 @@
+import { withSentry, Sentry } from "./_lib/sentry.node.js";
 // netlify/functions/exchange-rate.js
 // Tipo de cambio USD → MXN en tiempo real desde Banxico SIE API
 // Serie SF43186 = Tipo de cambio peso mexicano / dólar americano (FIX)
@@ -40,6 +41,8 @@ export async function handler() {
     }
   } catch (err) {
     console.warn('[exchange-rate] Banxico falló, usando fallback:', err.message)
+    Sentry.captureException(err)
+    await Sentry.flush(2000)
     return {
       statusCode: 200,
       headers: CORS_HEADERS,
