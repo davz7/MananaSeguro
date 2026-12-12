@@ -14,7 +14,7 @@ import { createLogger, errorBody } from './_lib/logger.js'
 import { withSession } from './_lib/session.js'
 import { ejecutarIntent, IntentError } from './_lib/soroban.js'
 import { assertPuedeOperar, CuentaInactivaError } from './_lib/cuenta.js'
-import { withSentry } from './_lib/sentry.node.js'
+import { withSentry, Sentry, flushSentry } from './_lib/sentry.node.js'
 
 const CORS_HEADERS = {
   'Content-Type': 'application/json',
@@ -200,6 +200,12 @@ async function handlerConSesion(event, usuarioId) {
     return respuesta(200, { ok: true, transactionHash: hash, intentType })
   } catch (err) {
     const codigo = err instanceof IntentError ? err.code : 'INTERNAL'
+
+    // Capturar en Sentry solo errores inesperados (no IntentError)
+    if (!(err instanceof IntentError)) {
+      Sentry.captureException(err)
+      await flushSentry(2000)
+    }
 
     // TIMEOUT es distinto: la transacción PUEDE haberse aplicado. Se deja
     // en proceso, no como fallida, para que un reintento con la misma

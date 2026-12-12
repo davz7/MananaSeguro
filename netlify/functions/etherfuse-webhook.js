@@ -7,7 +7,7 @@ import { createHmac, timingSafeEqual } from 'crypto'
 import { createLogger, errorBody } from './_lib/logger.js'
 import { canTransition } from './_lib/orderStateMachine.js'
 import { ejecutarIntent, IntentError } from './_lib/soroban.js'
-import { withSentry } from './_lib/sentry.node.js'
+import { withSentry, Sentry, flushSentry } from './_lib/sentry.node.js'
 
 
 //  Constantes 
@@ -164,6 +164,8 @@ async function handleOrderUpdated(payload, supabase, log) {
         log.info('Depósito acreditado en Stellar', { orderId, hash })
       } catch (err) {
         const codigo = err instanceof IntentError ? err.code : 'INTERNAL'
+        Sentry.captureException(err)
+        await flushSentry(2000)
         log.error('Fallo al acreditar en Stellar', { orderId, codigo, detail: err.message })
       }
     }
@@ -264,6 +266,8 @@ async function handlerImpl(event) {
   } catch (err) {
     // Loguear pero responder 200 de todas formas
     // Etherfuse no debe reintentar por errores internos nuestros
+    Sentry.captureException(err)
+    await flushSentry(2000)
     log.error('Error procesando evento', { type, detail: err.message })
   }
 
