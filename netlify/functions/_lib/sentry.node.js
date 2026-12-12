@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/node";
+import { REDACTED, STELLAR_SEED_PATTERN } from './redaction.js';
 
 const SENSITIVE_KEYS = [
   "key",
@@ -31,6 +32,17 @@ const SENSITIVE_KEYS = [
   "saldo",
   "amount",
   "monto",
+  "seed",
+  "mnemonic",
+  "passphrase",
+  "signature",
+  "xdr",
+  "datakey",
+  "data_key",
+  "ciphertext",
+  "plaintext",
+  "credential",
+  "private",
 ];
 
 // Parámetros de query string que se consideran sensibles (comparación case-insensitive)
@@ -77,6 +89,9 @@ function redactSensitiveUrlParams(value) {
 function redactStringValue(value) {
   if (typeof value !== "string") {
     return value;
+  }
+  if (STELLAR_SEED_PATTERN.test(value)) {
+    return REDACTED;
   }
   if (/^Bearer\s+/i.test(value)) {
     return "Bearer [REDACTED]";
@@ -192,7 +207,13 @@ function redactExceptionValue(entry) {
     entry.value = redactSensitiveData(entry.value);
   }
   if (Array.isArray(entry.stacktrace)) {
+    // Compatibilidad con el formato legacy: stacktrace como array de frames
     entry.stacktrace = entry.stacktrace.map((frame) => redactSensitiveData(frame));
+  } else if (entry.stacktrace && typeof entry.stacktrace === "object") {
+    // Formato de @sentry/core v11: stacktrace es un objeto { frames?: StackFrame[] }
+    if (Array.isArray(entry.stacktrace.frames)) {
+      entry.stacktrace.frames = entry.stacktrace.frames.map((frame) => redactSensitiveData(frame));
+    }
   }
   return entry;
 }
@@ -251,6 +272,12 @@ if (process.env.SENTRY_DSN && !globalThis.__SENTRY_NODE_INITIALIZED__) {
         if (event.request.data) {
           event.request.data = redactSensitiveData(event.request.data);
         }
+      }
+      if (typeof event.message === "string") {
+        event.message = redactStringValue(event.message);
+      }
+      if (event.logentry && typeof event.logentry.message === "string") {
+        event.logentry.message = redactStringValue(event.logentry.message);
       }
       if (event.breadcrumbs) {
         event.breadcrumbs = redactBreadcrumbs(event.breadcrumbs);

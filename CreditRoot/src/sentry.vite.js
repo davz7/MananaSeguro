@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/react";
+import { REDACTED, STELLAR_SEED_PATTERN } from '../../netlify/functions/_lib/redaction.js';
 
 const SENSITIVE_KEYS = [
   "password",
@@ -23,7 +24,34 @@ const SENSITIVE_KEYS = [
   "saldo",
   "amount",
   "monto",
+  "seed",
+  "mnemonic",
+  "passphrase",
+  "signature",
+  "xdr",
+  "datakey",
+  "data_key",
+  "ciphertext",
+  "plaintext",
+  "credential",
+  "private",
 ];
+
+function redactStringValue(value) {
+  if (typeof value !== "string") {
+    return value;
+  }
+  if (STELLAR_SEED_PATTERN.test(value)) {
+    return REDACTED;
+  }
+  if (/^Bearer\s+/i.test(value)) {
+    return "Bearer [REDACTED]";
+  }
+  if (/^[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+$/.test(value)) {
+    return "[REDACTED_JWT]";
+  }
+  return value;
+}
 
 function redactSensitiveData(value, seen = new WeakSet()) {
   if (value === null || value === undefined) {
@@ -31,13 +59,7 @@ function redactSensitiveData(value, seen = new WeakSet()) {
   }
 
   if (typeof value === "string") {
-    if (/^Bearer\s+/i.test(value)) {
-      return "Bearer [REDACTED]";
-    }
-    if (/^[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+$/.test(value)) {
-      return "[REDACTED_JWT]";
-    }
-    return value;
+    return redactStringValue(value);
   }
 
   if (typeof value !== "object") {
@@ -93,6 +115,13 @@ Sentry.init({
       if (event.request.data) {
         event.request.data = redactSensitiveData(event.request.data);
       }
+    }
+
+    if (typeof event.message === "string") {
+      event.message = redactStringValue(event.message);
+    }
+    if (event.logentry && typeof event.logentry.message === "string") {
+      event.logentry.message = redactStringValue(event.logentry.message);
     }
 
     if (event.contexts) {
