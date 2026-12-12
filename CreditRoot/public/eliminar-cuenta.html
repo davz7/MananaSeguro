@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eliminar tu cuenta · Mañana Seguro</title>
+<meta name="description" content="Cómo solicitar que eliminemos tu cuenta de Mañana Seguro y tus datos.">
+<style>
+  :root { --naranja:#EA7400; --crema:#FFF8EA; --texto:#3b2a1a; --suave:#8a6d52; --linea:#f0dcc0; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--crema); color: var(--texto); line-height: 1.55; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 20px 48px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 28px 0 8px; }
+  .sub { color: var(--suave); margin: 0 0 24px; }
+  .tarjeta { background:#fff; border:1px solid var(--linea); border-radius: 12px; padding: 20px; }
+  ol, ul { padding-left: 22px; margin: 8px 0; }
+  li { margin: 4px 0; }
+  a.boton { display:inline-block; margin-top: 12px; padding:12px 18px; border-radius:8px; background: var(--naranja); color:#fff; font-weight:600; text-decoration:none; }
+  a.boton:focus-visible { outline: 3px solid var(--texto); outline-offset: 2px; }
+  code { background:#f6e8d3; padding: 1px 6px; border-radius: 4px; word-break: break-all; }
+  .nota { color: var(--suave); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Eliminar tu cuenta de Mañana Seguro</h1>
+  <p class="sub">App Mañana Seguro (Prueba) · desarrollada por el equipo de Mañana Seguro</p>
+
+  <div class="tarjeta">
+    <h2 style="margin-top:0">Cómo solicitarlo</h2>
+    <ol>
+      <li>Escríbenos a <a id="correo-texto" href="#"><code id="correo"></code></a> <strong>desde el mismo correo de Google</strong> con el que entras a la app. Así confirmamos que la cuenta es tuya.</li>
+      <li>Usa el asunto <strong>"Eliminar mi cuenta"</strong>. No necesitas enviar nada más.</li>
+      <li>Te confirmaremos por correo cuando la eliminación esté hecha, en un plazo máximo de <strong>30 días</strong>.</li>
+    </ol>
+    <a class="boton" id="boton-correo" href="#">Enviar solicitud por correo</a>
+  </div>
+
+  <h2>Qué eliminamos</h2>
+  <ul>
+    <li>Tu cuenta: nombre y correo.</li>
+    <li>Tus metas de ahorro, montos y perfil.</li>
+    <li>El historial de operaciones guardado en nuestros servidores.</li>
+    <li>La llave cifrada de tu cuenta de prueba. Una vez destruida, nadie (ni nosotros) puede volver a operar esa cuenta.</li>
+  </ul>
+
+  <h2>Qué no se puede eliminar</h2>
+  <ul>
+    <li><strong>Las transacciones en la red de Stellar.</strong> Es una red pública: los depósitos de prueba y su historial quedan registrados en ella de forma permanente. No contienen tu nombre ni tu correo.</li>
+    <li><strong>Las estadísticas anónimas de uso</strong> (por ejemplo, cuántas instalaciones llegaron a cada paso). No están ligadas a tu cuenta, así que no hay forma de identificarlas como tuyas.</li>
+  </ul>
+
+  <p class="nota">Esta es una versión de prueba en la red de prueba (testnet) de Stellar: no maneja dinero real. Si solo quieres dejar de usar la app sin borrar tus datos, basta con cerrar sesión y desinstalarla.</p>
+</main>
+<script>
+  // El correo del equipo que atiende las solicitudes.
+  const CORREO = 'contactomananaseguro@gmail.com';
+
+  const asunto = encodeURIComponent('Eliminar mi cuenta');
+  const cuerpo = encodeURIComponent('Hola, quiero que eliminen mi cuenta de Mañana Seguro y mis datos. Envío este correo desde la cuenta de Google con la que entro a la app.');
+  const enlace = `mailto:${CORREO}?subject=${asunto}&body=${cuerpo}`;
+  document.getElementById('correo').textContent = CORREO;
+  document.getElementById('correo-texto').href = enlace;
+  document.getElementById('boton-correo').href = enlace;
+</script>
+</body>
+</html>
