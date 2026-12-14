@@ -1186,4 +1186,4 @@
     "SUBMISSION_FAILED": "The operation couldn't be sent to the network. You can retry.",
     "TIMEOUT": "The operation wasn't confirmed in time. We're checking its status."
   }
-}
+}
