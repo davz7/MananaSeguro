@@ -62,6 +62,8 @@ export function toOrden(row) {
 // Estados de la máquina de estados del backend (_lib/orderStateMachine.js).
 // `clave` es la llave i18n en deposits.status.*
 export const ESTADOS_ORDEN = {
+  // Registrada mientras se confirma con Etherfuse (falla de red al crearla).
+  creando: { clave: 'verifying', color: 'bg-white/40 animate-pulse', final: false },
   created: { clave: 'processing', color: 'bg-yellow-400', final: false },
   funded: { clave: 'funded', color: 'bg-sky-400', final: false },
   completed: { clave: 'completed', color: 'bg-green-500', final: true },

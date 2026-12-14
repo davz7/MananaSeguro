@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { ArrowUpRight, ShieldCheck, TriangleAlert } from 'lucide-react'
+import { ArrowUpRight, ShieldCheck } from 'lucide-react'
 import LandingNavbar from './components/LandingNavbar'
 import Footer from './components/Footer'
 import { crearDeposito, listarOrdenes, obtenerOrden } from '../lib/endpoints'
 import { esEstadoFinal, mapEstadoOrden } from '../lib/mappers'
-import { mensajeDeError } from '../lib/errores'
+import { tipoDeFalla } from '../lib/errores'
 import { useExchangeRate } from '../hooks/useExchangeRate'
 import { useKyc } from '../hooks/useKyc'
+import { useOperacionIdempotente } from '../hooks/useOperacionIdempotente'
+import { EstadoError } from '../components/EstadoError'
+import { VerificandoOperacion } from '../components/VerificandoOperacion'
 import {
   DEPOSITO_MAX_MXN,
   DEPOSITO_MIN_MXN,
@@ -20,6 +23,10 @@ import {
 // Cada depósito tiene su propia CLABE (la genera Etherfuse por orden).
 // Flujo: monto → POST /api/etherfuse/deposit → CLABE + monto exacto →
 // polling a order-status?orderId= hasta un estado final.
+//
+// Fallas de red: la creación lleva una idempotencyKey (useOperacionIdempotente).
+// Si se pierde la respuesta, se verifica con la misma clave hasta obtener la
+// CLABE, así que un reintento nunca genera una segunda orden.
 
 const POLL_MS = 10_000
 const DEPOSITO_ACTIVO_KEY = 'ms_deposito_activo'
@@ -69,8 +76,7 @@ export function DepositsScreen({ usuario, onUsuarioActualizado }) {
   const kyc = useKyc({ onAprobado: onUsuarioActualizado })
 
   const [monto, setMonto] = useState('')
-  const [creando, setCreando] = useState(false)
-  const [error, setError] = useState(null) // ApiError | { message }
+  const [errorLocal, setErrorLocal] = useState(null) // validación del monto: { message }
   const [deposito, setDeposito] = useState(leerDepositoActivo) // respuesta de deposit + status
   const [copiado, setCopiado] = useState(false)
 
@@ -94,6 +100,7 @@ export function DepositsScreen({ usuario, onUsuarioActualizado }) {
 
   //  Lista de órdenes
   const cargarOrdenes = useCallback(async () => {
+    setCargandoOrdenes(true)
     setErrorOrdenes(null)
     try {
       const { ordenes: lista } = await listarOrdenes()
@@ -136,41 +143,55 @@ export function DepositsScreen({ usuario, onUsuarioActualizado }) {
     if (statusActivo) cargarOrdenes()
   }, [statusActivo, cargarOrdenes])
 
-  //  Acciones
-  async function handleCrear(e) {
-    e.preventDefault()
-    const invalido = validarMontoDeposito(monto)
-    if (invalido) {
-      setError({ message: t(`deposits.amountErrors.${invalido}`, { min: DEPOSITO_MIN_MXN, max: DEPOSITO_MAX_MXN.toLocaleString('es-MX') }) })
-      return
-    }
-    setCreando(true)
-    setError(null)
-    try {
-      const data = await crearDeposito(Number(monto))
+  //  Creación de la orden (idempotente)
+  const operacion = useOperacionIdempotente({
+    clave: `deposito:${usuario?.id ?? 'anon'}`,
+    ejecutar: (datos, idempotencyKey) => crearDeposito(datos.montoMxn, idempotencyKey),
+    mismosDatos: (a, b) => Number(a?.montoMxn) === Number(b?.montoMxn),
+    alCompletar: (data, datos) => {
       const nuevo = {
         orderId: data.orderId,
         depositClabe: data.depositClabe,
         depositBankName: data.depositBankName,
-        montoExactoMxn: Number(data.montoExactoMxn ?? monto),
+        montoExactoMxn: Number(data.montoExactoMxn ?? datos.montoMxn),
         status: data.status ?? 'created',
       }
       guardarDepositoActivo(nuevo)
       setDeposito(nuevo)
       setMonto('')
       // La tabla se refresca sola: el efecto de statusActivo detecta la orden nueva.
-    } catch (err) {
-      setError(err)
-    } finally {
-      setCreando(false)
+    },
+  })
+  const error = errorLocal ?? operacion.error
+  const creando = operacion.enviando && !operacion.verificando
+  const bloqueado = creando || operacion.verificando
+
+  //  Acciones
+  function handleCrear(e) {
+    e.preventDefault()
+    const invalido = validarMontoDeposito(monto)
+    if (invalido) {
+      setErrorLocal({ message: t(`deposits.amountErrors.${invalido}`, { min: DEPOSITO_MIN_MXN, max: DEPOSITO_MAX_MXN.toLocaleString('es-MX') }) })
+      return
     }
+    setErrorLocal(null)
+    operacion.enviar({ montoMxn: Number(monto) })
+  }
+
+  // Reintentar: con un intento sin confirmar se reusa su clave; si no, se
+  // envía de nuevo el monto del formulario.
+  const puedeReintentar = Boolean(operacion.pendiente) || (tipoDeFalla(error) !== null && monto && !validarMontoDeposito(monto))
+  function handleReintentar() {
+    if (operacion.pendiente) operacion.reintentar()
+    else operacion.enviar({ montoMxn: Number(monto) })
   }
 
   function handleNuevoDeposito() {
     guardarDepositoActivo(null)
     setDeposito(null)
     setCopiado(false)
-    setError(null)
+    setErrorLocal(null)
+    operacion.descartar()
   }
 
   const handleCopiar = () => {
@@ -224,7 +245,7 @@ export function DepositsScreen({ usuario, onUsuarioActualizado }) {
                 >
                   {kyc.cargando ? t('deposits.kycLoading') : t('deposits.kycCta')}
                 </button>
-                {kyc.error && <p className="text-red-400 text-xs" role="alert">{mensajeDeError(kyc.error, t)}</p>}
+                {kyc.error && <EstadoError error={kyc.error} onReintentar={kyc.iniciar} reintentando={kyc.cargando} />}
               </div>
             )}
 
@@ -244,7 +265,8 @@ export function DepositsScreen({ usuario, onUsuarioActualizado }) {
                     max={DEPOSITO_MAX_MXN}
                     step="0.01"
                     value={monto}
-                    onChange={(e) => { setMonto(e.target.value); setError(null) }}
+                    onChange={(e) => { setMonto(e.target.value); setErrorLocal(null); operacion.limpiarError() }}
+                    disabled={bloqueado}
                     placeholder="1000"
                     className="flex-1 bg-transparent px-2 py-3 text-white text-base outline-none"
                     aria-describedby="monto-ayuda"
@@ -259,17 +281,22 @@ export function DepositsScreen({ usuario, onUsuarioActualizado }) {
                       : t('deposits.limits', { min: DEPOSITO_MIN_MXN, max: DEPOSITO_MAX_MXN.toLocaleString('es-MX') })}
                 </p>
 
-                {error && !errorKyc && (
-                  <div className="bg-red-500/8 border border-dashed border-red-400/40 text-red-400 text-sm px-4 py-3 rounded-xl" role="alert">
-                    <TriangleAlert size={15} className="inline shrink-0 mr-1" aria-hidden="true" />
-                    {errorCuentaBancaria ? t('deposits.bankPending') : mensajeDeError(error, t)}
-                    {error.requestId && <span className="block text-white/30 text-[11px] mt-1">ID: {error.requestId}</span>}
-                  </div>
+                {operacion.verificando && (
+                  <VerificandoOperacion mensaje={t('verificacion.deposito')} onDetener={operacion.detener} />
+                )}
+
+                {error && !errorKyc && !operacion.verificando && (
+                  <EstadoError
+                    error={error}
+                    mensajeNegocio={errorCuentaBancaria ? t('deposits.bankPending') : undefined}
+                    onReintentar={puedeReintentar ? handleReintentar : undefined}
+                    reintentando={operacion.enviando}
+                  />
                 )}
 
                 <button
                   type="submit"
-                  disabled={creando || !monto || Boolean(errorMonto)}
+                  disabled={bloqueado || !monto || Boolean(errorMonto)}
                   className="bg-brand hover:bg-brand-dark disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold px-4 py-3 rounded-xl transition-all cursor-pointer"
                 >
                   {creando ? t('deposits.creating') : t('deposits.generate')}
@@ -372,11 +399,8 @@ export function DepositsScreen({ usuario, onUsuarioActualizado }) {
             <p className="text-white/40 text-sm text-center py-8">{t('deposits.loading')}</p>
           )}
           {!cargandoOrdenes && errorOrdenes && (
-            <div className="text-center py-6 flex flex-col items-center gap-2">
-              <p className="text-red-400 text-sm" role="alert">{mensajeDeError(errorOrdenes, t)}</p>
-              <button type="button" onClick={cargarOrdenes} className="text-white/60 hover:text-white text-xs underline cursor-pointer">
-                {t('deposits.retry')}
-              </button>
+            <div className="py-6 flex justify-center">
+              <EstadoError error={errorOrdenes} onReintentar={cargarOrdenes} className="max-w-md w-full" />
             </div>
           )}
           {!cargandoOrdenes && !errorOrdenes && ordenes.length === 0 && (

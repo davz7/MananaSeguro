@@ -7,6 +7,66 @@ import { createHmac, timingSafeEqual } from 'crypto'
 import { createLogger, errorBody } from './_lib/logger.js'
 import { canTransition } from './_lib/orderStateMachine.js'
 import { ejecutarIntent, IntentError } from './_lib/soroban.js'
+import { consultarOrdenEtherfuse } from './_lib/etherfuse.js'
+
+/**
+ * El evento no se pudo procesar por una causa que puede resolverse sola
+ * (p. ej. una orden que todavía no podemos asociar a un usuario). Se responde
+ * con error para que Etherfuse reintente en lugar de perder el evento.
+ */
+class WebhookReintentable extends Error {}
+
+/**
+ * Llegó un order_updated de una orden que no está en Supabase: una orden
+ * huérfana (se creó en Etherfuse pero su registro aquí no existe). Se
+ * registra a nombre del usuario dueño del customerId para no perder el
+ * depósito.
+ *
+ * @returns {Promise<object>} la fila creada (status 'creando')
+ * @throws {WebhookReintentable} si no se puede identificar al usuario
+ */
+async function recuperarOrdenDesconocida(payload, supabase, log) {
+  const { orderId, amountInFiat } = payload
+
+  // La orden en Etherfuse trae la CLABE y, si el evento no lo trae, el customerId.
+  let datos = null
+  try {
+    datos = await consultarOrdenEtherfuse(orderId)
+  } catch (err) {
+    log.warn('No se pudo consultar en Etherfuse la orden desconocida', { orderId, detail: err?.message })
+  }
+
+  const customerId = payload.customerId ?? datos?.customerId
+  if (!customerId) {
+    throw new WebhookReintentable('Orden desconocida sin customerId')
+  }
+
+  const { data: usuario } = await supabase
+    .from('usuarios')
+    .select('id')
+    .eq('customer_id', customerId)
+    .maybeSingle()
+
+  if (!usuario) {
+    throw new WebhookReintentable('Orden desconocida de un customerId sin usuario')
+  }
+
+  const fila = {
+    usuario_id: usuario.id,
+    order_id: orderId,
+    monto_mxn: amountInFiat ?? datos?.amountInFiat ?? null,
+    deposit_clabe: datos?.depositClabe ?? null,
+    status: 'creando',
+  }
+
+  const { error } = await supabase.from('ordenes').insert(fila)
+  if (error && error.code !== '23505') {
+    throw new WebhookReintentable(`No se pudo registrar la orden recuperada: ${error.message}`)
+  }
+
+  log.warn('Orden huérfana recuperada desde el webhook', { orderId })
+  return { ...fila, updated_at: null }
+}
 
 
 //  Constantes 
@@ -99,12 +159,28 @@ async function handleOrderUpdated(payload, supabase, log) {
     updated_at: updatedAt,
   }
 
-  const { data: ordenExistente, error } = await supabase
+  let { data: ordenExistente } = await supabase
     .from('ordenes')
-    .select('order_id, updated_at, status, usuario_id')  // ← agregué usuario_id, lo necesitas abajo
+    .select('order_id, updated_at, status, usuario_id, deposit_clabe')
     .eq('order_id', orderId)
     .limit(1)
     .single()
+
+  // Orden que Etherfuse conoce y nosotros no: antes se descartaba (null → funded
+  // es una transición inválida) y el depósito del usuario nunca se acreditaba.
+  if (!ordenExistente) {
+    ordenExistente = await recuperarOrdenDesconocida({ ...payload, orderId }, supabase, log)
+  }
+
+  // Fila registrada antes de que Etherfuse confirmara: se completa la CLABE.
+  if (ordenExistente.status === 'creando' && !ordenExistente.deposit_clabe) {
+    try {
+      const datos = await consultarOrdenEtherfuse(orderId)
+      if (datos?.depositClabe) updates.deposit_clabe = datos.depositClabe
+    } catch (err) {
+      log.warn('No se pudo completar la CLABE de la orden', { orderId, detail: err?.message })
+    }
+  }
 
   if (stellarClaimTransaction) {
     updates.stellar_claim_transaction = stellarClaimTransaction
@@ -261,6 +337,16 @@ export async function handler(event) {
         log.info('Evento no manejado (ignorado)', { type })
     }
   } catch (err) {
+    if (err instanceof WebhookReintentable) {
+      // Orden huérfana que todavía no se puede asociar: Etherfuse debe
+      // reintentar el evento en lugar de que se pierda.
+      log.error('Evento pendiente, se pide reintento', { type, detail: err.message })
+      return {
+        statusCode: 503,
+        headers: CORS_HEADERS,
+        body: errorBody(log, 'Evento no procesado todavía, reintentar'),
+      }
+    }
     // Loguear pero responder 200 de todas formas
     // Etherfuse no debe reintentar por errores internos nuestros
     log.error('Error procesando evento', { type, detail: err.message })

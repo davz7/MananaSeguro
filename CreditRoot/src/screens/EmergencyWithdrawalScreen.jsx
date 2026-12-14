@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, ExternalLink, TriangleAlert } from 'lucide-react'
+import { Check, ExternalLink } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import LandingNavbar from './components/LandingNavbar'
 import Footer from './components/Footer'
-import { firmarIntencion, listarOrdenes, nuevaIdempotencyKey } from '../lib/endpoints'
+import { firmarIntencion, listarOrdenes } from '../lib/endpoints'
 import { useEtherfuseRate } from '../hooks/useEtherfuseRate'
 import { useExchangeRate } from '../hooks/useExchangeRate'
 import { formatUsdc, mxnToUsdc, usdcToMxn } from '../utils/currency'
@@ -18,17 +18,25 @@ import {
   validarMontoPrestamo,
 } from '../utils/loan'
 import { explorerTxUrl } from '../config'
-import { mensajeDeError } from '../lib/errores'
+import { tipoDeFalla } from '../lib/errores'
+import { useOperacionIdempotente } from '../hooks/useOperacionIdempotente'
+import { EstadoError } from '../components/EstadoError'
+import { VerificandoOperacion } from '../components/VerificandoOperacion'
 
 // Retiro de emergencia = autopréstamo del contrato (intent request_loan).
 //
 // Saldo: el backend todavía no expone el saldo on-chain (falta GET /api/cuenta),
 // así que se usa la suma de depósitos COMPLETADOS de /api/etherfuse/order-status.
 // Cuando exista /api/cuenta, basta con cambiar cargarSaldo().
+//
+// Fallas de red: la firma lleva una idempotencyKey (useOperacionIdempotente).
+// Si se pierde la respuesta (tiempo agotado, sin conexión, TIMEOUT del
+// backend) se verifica con la MISMA clave hasta conocer el resultado real en
+// la red, así que el préstamo nunca se pide dos veces.
 
 const mxnFmt = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 })
 
-export function EmergencyWithdrawalScreen() {
+export function EmergencyWithdrawalScreen({ usuario }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { userRate } = useEtherfuseRate()
@@ -57,13 +65,24 @@ export function EmergencyWithdrawalScreen() {
   //  Formulario
   const [monto, setMonto] = useState('')
   const [termsAccepted, setTermsAccepted] = useState(false)
-  const [enviando, setEnviando] = useState(false)
-  const [error, setError] = useState(null)
+  const [errorLocal, setErrorLocal] = useState(null) // validación del monto: { message }
   const [resultado, setResultado] = useState(null) // { transactionHash, montoMxn, amountUsdc }
 
   // La misma clave se reusa si el usuario reintenta el MISMO monto (p. ej. tras
   // un TIMEOUT): así el backend no firma dos veces. Cambia si cambia el monto.
-  const idempotencia = useRef({ monto: null, key: null })
+  const operacion = useOperacionIdempotente({
+    clave: `prestamo:${usuario?.id ?? 'anon'}`,
+    ejecutar: (datos, idempotencyKey) =>
+      firmarIntencion({ type: 'request_loan', amountUsdc: datos.amountUsdc }, idempotencyKey),
+    mismosDatos: (a, b) => String(a?.monto) === String(b?.monto),
+    alCompletar: (r, datos) => {
+      setResultado({ transactionHash: r.transactionHash, montoMxn: Number(datos.monto), amountUsdc: datos.amountUsdc })
+      setMonto('')
+      setTermsAccepted(false)
+    },
+  })
+  const error = errorLocal ?? operacion.error
+  const enviando = operacion.enviando || operacion.verificando
 
   const disponibleMxn = disponiblePrestamo(saldoMxn)
   const amountUsdc = monto ? mxnToUsdc(monto, usdMxn) : null
@@ -76,32 +95,25 @@ export function EmergencyWithdrawalScreen() {
     max: mxnFmt.format(disponibleMxn),
   })
 
-  async function handleSubmit(event) {
+  function handleSubmit(event) {
     event.preventDefault()
     const invalido = validarMontoPrestamo({ montoMxn: monto, disponibleMxn, amountUsdc })
     if (invalido) {
-      setError({ message: mensajeError(invalido) })
+      setErrorLocal({ message: mensajeError(invalido) })
       return
     }
     if (!termsAccepted || amountUsdc === null) return
+    setErrorLocal(null)
+    setResultado(null)
+    operacion.enviar({ monto, amountUsdc })
+  }
 
-    if (idempotencia.current.monto !== monto) {
-      idempotencia.current = { monto, key: nuevaIdempotencyKey() }
-    }
-
-    setEnviando(true)
-    setError(null)
-    try {
-      const r = await firmarIntencion({ type: 'request_loan', amountUsdc }, idempotencia.current.key)
-      setResultado({ transactionHash: r.transactionHash, montoMxn: Number(monto), amountUsdc })
-      idempotencia.current = { monto: null, key: null }
-      setMonto('')
-      setTermsAccepted(false)
-    } catch (err) {
-      setError(err)
-    } finally {
-      setEnviando(false)
-    }
+  // Reintentar: un intento sin confirmar se repite con su misma clave.
+  const puedeReintentar = Boolean(operacion.pendiente)
+    || (tipoDeFalla(error) !== null && termsAccepted && amountUsdc !== null && !errorMonto)
+  function handleReintentar() {
+    if (operacion.pendiente) operacion.reintentar()
+    else operacion.enviar({ monto, amountUsdc })
   }
 
   const txUrl = resultado ? explorerTxUrl(resultado.transactionHash) : null
@@ -152,12 +164,7 @@ export function EmergencyWithdrawalScreen() {
                   </div>
                   <div className="mt-2 text-[11px] text-white/30">{t('emergencyWithdrawal.balanceHint')}</div>
                   {errorSaldo && (
-                    <div className="mt-3 flex items-center gap-3">
-                      <p className="text-red-400 text-xs" role="alert">{mensajeDeError(errorSaldo, t)}</p>
-                      <button type="button" onClick={cargarSaldo} className="text-white/60 hover:text-white text-xs underline cursor-pointer">
-                        {t('emergencyWithdrawal.retry')}
-                      </button>
-                    </div>
+                    <EstadoError error={errorSaldo} onReintentar={cargarSaldo} reintentando={cargandoSaldo} className="mt-3" />
                   )}
                 </div>
 
@@ -200,10 +207,10 @@ export function EmergencyWithdrawalScreen() {
                           max={disponibleMxn || undefined}
                           step="0.01"
                           value={monto}
-                          onChange={(event) => { setMonto(event.target.value); setError(null); setResultado(null) }}
+                          onChange={(event) => { setMonto(event.target.value); setErrorLocal(null); operacion.limpiarError(); setResultado(null) }}
                           className="w-full bg-transparent px-4 py-3.5 text-lg text-white outline-none placeholder:text-white/30"
                           placeholder="0"
-                          disabled={cargandoSaldo || Boolean(errorSaldo)}
+                          disabled={cargandoSaldo || Boolean(errorSaldo) || enviando}
                           aria-describedby="monto-emergencia-ayuda"
                         />
                         <span className="pr-4 text-sm text-white/50">MXN</span>
@@ -243,12 +250,17 @@ export function EmergencyWithdrawalScreen() {
                       <span className="leading-relaxed text-white/80">{t('emergencyWithdrawal.terms')}</span>
                     </label>
 
-                    {error && (
-                      <div className="rounded-xl border border-dashed border-red-400/40 bg-red-500/8 px-3 py-3 text-sm text-red-400" role="alert">
-                        <TriangleAlert size={15} className="inline shrink-0 mr-1" aria-hidden="true" />
-                        {mensajeDeError(error, t)}
-                        {error.requestId && <span className="block text-white/30 text-[11px] mt-1">ID: {error.requestId}</span>}
-                      </div>
+                    {operacion.verificando && (
+                      <VerificandoOperacion mensaje={t('verificacion.prestamo')} onDetener={operacion.detener} />
+                    )}
+
+                    {error && !operacion.verificando && (
+                      <EstadoError
+                        error={error}
+                        mensajeNegocio={operacion.pendiente && tipoDeFalla(error) === null ? t('verificacion.agotada') : undefined}
+                        onReintentar={puedeReintentar ? handleReintentar : undefined}
+                        reintentando={operacion.enviando}
+                      />
                     )}
 
                     <button

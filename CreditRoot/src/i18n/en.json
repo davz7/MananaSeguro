@@ -978,6 +978,7 @@
     "empty": "No transactions yet",
     "status": {
       "processing": "Processing",
+      "verifying": "Verifying",
       "completed": "Completed",
       "failed": "Failed",
       "funded": "Payment received",
@@ -1135,7 +1136,39 @@
     "nota": "You can review how we handle and protect your data in accordance with the law",
     "aqui": "here"
   },
+  "estadoError": {
+    "sinConexion": {
+      "titulo": "No connection",
+      "descripcion": "We could not reach the server. Check your internet connection and try again."
+    },
+    "tiempoAgotado": {
+      "titulo": "Request timed out",
+      "descripcion": "The server took too long to respond. It may be a temporary issue; try again in a few seconds."
+    },
+    "servidor": {
+      "titulo": "Server error",
+      "descripcion": "Something went wrong on our side. It has been logged; please try again later."
+    },
+    "reintentar": "Try again",
+    "reintentando": "Retrying…",
+    "idSoporte": "Support ID"
+  },
+  "conexion": {
+    "sinRed": "You are offline. Operations will pause until the connection is back."
+  },
+  "verificacion": {
+    "titulo": "Verifying your operation",
+    "deposito": "We lost the server response. We are confirming your deposit order; do not create another one.",
+    "prestamo": "We lost the server response. We are confirming your request on the network; do not repeat it.",
+    "agotada": "We could not confirm the result yet. You can try again: the operation will not be duplicated.",
+    "detener": "Stop verifying"
+  },
   "apiErrors": {
+    "NETWORK_OFFLINE": "No internet connection. Check your network and try again.",
+    "NETWORK_TIMEOUT": "The server took too long to respond. Please try again.",
+    "ORDEN_PENDIENTE": "Your order is being verified. You will see your CLABE in a few seconds.",
+    "IDEMPOTENCIA_CONFLICTO": "This request was already used with different data. Create a new deposit.",
+    "ORDEN_CERRADA": "This order is no longer active. Create a new deposit.",
     "SYSTEM": "There was a system error. Please try again later.",
     "UNAUTHENTICATED": "Your session expired. Please sign in again.",
     "INVALID_INTENT": "The requested operation is not valid.",

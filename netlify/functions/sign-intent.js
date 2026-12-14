@@ -12,7 +12,12 @@
 import { createClient } from '@supabase/supabase-js'
 import { createLogger, errorBody } from './_lib/logger.js'
 import { withSession } from './_lib/session.js'
-import { ejecutarIntent, IntentError } from './_lib/soroban.js'
+import {
+  consultarEstadoTransaccion,
+  ejecutarIntent,
+  IntentError,
+  TIMEOUT_TX_SEGUNDOS,
+} from './_lib/soroban.js'
 import { assertPuedeOperar, CuentaInactivaError } from './_lib/cuenta.js'
 
 const CORS_HEADERS = {
@@ -63,17 +68,92 @@ const MENSAJES = {
 const LIMITE_POR_MINUTO = 10
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+// Una transacción firmada y no encontrada en la red se da por perdida
+// cuando ya venció su vigencia (TIMEOUT_TX_SEGUNDOS) más un margen para el
+// cierre de ledger y relojes desfasados. Antes de eso todavía puede entrar.
+export const VENCIMIENTO_TX_MS = (TIMEOUT_TX_SEGUNDOS + 60) * 1000
+
+// Un intento sin hash es uno que nunca llegó a firmarse: el hash se guarda
+// antes de enviar. Pasado este tiempo (más que el límite de Netlify) la
+// petición que lo reclamó ya murió y se puede liberar sin riesgo.
+export const ABANDONO_SIN_HASH_MS = 2 * 60 * 1000
+
 function respuesta(statusCode, cuerpo) {
   return { statusCode, headers: CORS_HEADERS, body: JSON.stringify(cuerpo) }
 }
 
-function error(codigo, detalle) {
+function error(codigo, detalle, extra = {}) {
   return respuesta(HTTP_POR_CODIGO[codigo] ?? 500, {
     ok: false,
     code: codigo,
     message: MENSAJES[codigo] ?? MENSAJES.INTERNAL,
     ...(detalle ? { detail: detalle } : {}),
+    ...extra,
   })
+}
+
+function edadMs(fechaIso) {
+  const t = Date.parse(fechaIso ?? '')
+  return Number.isFinite(t) ? Date.now() - t : Infinity
+}
+
+/**
+ * Un reintento encontró la clave `en_proceso`. Se decide con datos de la
+ * red, nunca adivinando:
+ *   - con hash: se consulta la transacción (SUCCESS / FAILED / NOT_FOUND)
+ *   - sin hash: nunca se envió; si ya es viejo, se libera como fallido
+ * Si no se puede saber, se responde TIMEOUT y el registro no se toca.
+ */
+async function resolverEnProceso(supabase, idempotencyKey, previo, log) {
+  const hash = previo.tx_hash
+  const conHash = hash ? { transactionHash: hash } : {}
+
+  if (!hash) {
+    if (edadMs(previo.created_at) > ABANDONO_SIN_HASH_MS) {
+      await marcarFallido(supabase, idempotencyKey, 'INTERNAL')
+      log.warn('Intento abandonado antes de firmar, liberado', { idempotencyKey })
+      return error('INTERNAL')
+    }
+    return error('IN_PROGRESS')
+  }
+
+  let estado
+  try {
+    estado = await consultarEstadoTransaccion(hash)
+  } catch (err) {
+    log.warn('No se pudo consultar la transacción pendiente', {
+      idempotencyKey,
+      detail: err?.message?.slice(0, 200),
+    })
+    return error('TIMEOUT', null, conHash)
+  }
+
+  if (estado === 'SUCCESS') {
+    await supabase
+      .from('intentos_firma')
+      .update({ estado: 'completado', updated_at: new Date().toISOString() })
+      .eq('idempotency_key', idempotencyKey)
+    log.info('Intento pendiente confirmado en la red', { idempotencyKey })
+    return respuesta(200, {
+      ok: true,
+      transactionHash: hash,
+      intentType: previo.intent_type,
+      replayed: true,
+    })
+  }
+
+  if (estado === 'FAILED') {
+    await marcarFallido(supabase, idempotencyKey, 'SUBMISSION_FAILED')
+    return error('SUBMISSION_FAILED')
+  }
+
+  // NOT_FOUND: solo es definitivo cuando la transacción ya venció.
+  if (edadMs(previo.updated_at ?? previo.created_at) > VENCIMIENTO_TX_MS) {
+    await marcarFallido(supabase, idempotencyKey, 'SUBMISSION_FAILED')
+    log.info('Intento pendiente vencido sin entrar a la red', { idempotencyKey })
+    return error('SUBMISSION_FAILED')
+  }
+  return error('TIMEOUT', null, conHash)
 }
 
 async function handlerConSesion(event, usuarioId) {
@@ -127,7 +207,7 @@ async function handlerConSesion(event, usuarioId) {
 
     const { data: previo } = await supabase
       .from('intentos_firma')
-      .select('estado, tx_hash, error_code, intent_type')
+      .select('estado, tx_hash, error_code, intent_type, created_at, updated_at')
       .eq('idempotency_key', idempotencyKey)
       // Acotado al usuario: sin esto, alguien podría sondear claves ajenas
       // y deducir qué operaciones hizo otra persona.
@@ -146,7 +226,7 @@ async function handlerConSesion(event, usuarioId) {
       })
     }
     if (previo.estado === 'fallido') return error(previo.error_code)
-    return error('IN_PROGRESS')
+    return resolverEnProceso(supabase, idempotencyKey, previo, log)
   }
 
   //  Límite de tasa 
@@ -186,9 +266,22 @@ async function handlerConSesion(event, usuarioId) {
     throw err
   }
 
-  //  Ejecutar 
+  //  Ejecutar
+  // El hash se guarda ANTES de enviar. Si la función muere (límite de
+  // Netlify) o la respuesta se pierde, un reintento con la misma clave
+  // puede consultar la red y resolver el resultado real.
+  let hashFirmado = null
+  const alFirmar = async (hash) => {
+    const { error: errorHash } = await supabase
+      .from('intentos_firma')
+      .update({ tx_hash: hash, updated_at: new Date().toISOString() })
+      .eq('idempotency_key', idempotencyKey)
+    if (errorHash) throw new Error(errorHash.message)
+    hashFirmado = hash
+  }
+
   try {
-    const { hash, intentType } = await ejecutarIntent(intent, usuario)
+    const { hash, intentType } = await ejecutarIntent(intent, usuario, { alFirmar })
 
     await supabase
       .from('intentos_firma')
@@ -213,7 +306,8 @@ async function handlerConSesion(event, usuarioId) {
       code: codigo,
       detail: err?.message?.slice(0, 300),
     })
-    return error(codigo)
+    const hash = err?.hash ?? hashFirmado
+    return error(codigo, null, codigo === 'TIMEOUT' && hash ? { transactionHash: hash } : {})
   }
 }
 

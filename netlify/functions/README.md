@@ -216,10 +216,12 @@ Creates a deposit order in Etherfuse, generates a unique CLABE for SPEI transfer
 
 ```json
 {
-  "usuarioId": "uuid (required)",
-  "montoMxn": "number (required, 40-100,000 MXN)"
+  "montoMxn": "number (required, 40-100,000 MXN)",
+  "idempotencyKey": "uuid (recommended) — used as the orderId; retrying with the same key never creates a second order"
 }
 ```
+
+The user comes from the session token, never from the body.
 
 #### Success Response Schema
 
@@ -240,11 +242,35 @@ Creates a deposit order in Etherfuse, generates a unique CLABE for SPEI transfer
 
 #### Error Codes
 
-- **400 Bad Request**: Invalid request body, missing fields, or amount out of range (40-100,000 MXN)
+- **400 Bad Request**: Invalid request body, missing fields, amount out of range (40-100,000 MXN) or `idempotencyKey` that is not a UUID
 - **403 Forbidden**: KYC not approved or bank account not active
 - **404 Not Found**: User not found in database
 - **405 Method Not Allowed**: Non-POST request
-- **500 Internal Server Error**: Missing environment variables, Etherfuse API error, or database error
+- **409 `ORDEN_PENDIENTE`**: Etherfuse may have created the order but the result is not known yet. Retry with the **same** key; the retry returns the CLABE once it is resolved
+- **409 `IDEMPOTENCIA_CONFLICTO`**: the key was already used by another user or with another amount
+- **409 `ORDEN_CERRADA`**: the order for this key existed and is no longer active (failed/cancelled)
+- **502 `PROVEEDOR_ERROR`** / **504 `PROVEEDOR_TIMEOUT`**: Etherfuse failed and it is certain that no order was created
+- **500 Internal Server Error**: Missing environment variables or the order could not be registered (Etherfuse is not called in that case)
+
+#### Network failures and orphan orders
+
+The row is inserted in `ordenes` with status `creando` **before** calling Etherfuse, using an `orderId` we choose. Whatever fails afterwards (timeout, 5xx, Netlify cutting the function at 10 s, a lost response), the row exists and is resolved by asking Etherfuse for that `orderId` (`GET /ramp/order/{id}`, see `_lib/ordenesDeposito.js`):
+
+| Etherfuse says | Row becomes |
+|---|---|
+| order exists | its real status + CLABE |
+| 404 and the original request died more than 60 s ago | `failed` without CLABE (hidden from the user, its `orderId` can be reused) |
+| no answer | stays `creando`, retried later |
+
+Resolution runs on a retry with the same key, when listing orders (`order-status`), and every 10 minutes in the scheduled function `reconciliar-ordenes`. The webhook also accepts any real status for a `creando` row and registers orders it does not know (looking up the user by `customerId`); if it cannot identify the user it answers 503 so Etherfuse retries.
+
+Each Etherfuse call has a 3.5 s limit (`ETHERFUSE_TIMEOUT_MS`) so the whole request fits in the 10 s limit of a synchronous Netlify function.
+
+QA check — this must return 0 rows:
+
+```sql
+select * from ordenes where status = 'creando' and updated_at < now() - interval '10 minutes';
+```
 
 #### Required Environment Variables
 

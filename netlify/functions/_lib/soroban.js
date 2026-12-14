@@ -34,15 +34,26 @@ const MONTO_MAXIMO_USDC = 1_000_000
 const ANIOS_MIN = 1
 const ANIOS_MAX = 40 // el contrato acepta de 1 a 40; más arriba lo rechaza
 
-const TIMEOUT_TX_SEGUNDOS = 30
-const ESPERA_MAX_MS = 30_000
+// Vigencia de la transacción en la red: pasado este tiempo desde que se
+// construye, la red ya no puede aplicarla. Es lo que permite decidir con
+// certeza que una transacción enviada y no encontrada nunca entró.
+export const TIMEOUT_TX_SEGUNDOS = 30
+
+// Espera de confirmación dentro de la misma petición. Tiene que caber en el
+// límite de una función síncrona de Netlify (10 s) junto con Supabase, KMS
+// y la simulación. Si no confirma en este tiempo sale como TIMEOUT y el
+// estado se resuelve después con consultarEstadoTransaccion().
+const ESPERA_MAX_MS = Number(process.env.SOROBAN_ESPERA_MAX_MS) || 5_000
 const INTERVALO_SONDEO_MS = 1_000
 
 export class IntentError extends Error {
-  constructor(code, message) {
+  constructor(code, message, { hash = null } = {}) {
     super(message)
     this.name = 'IntentError'
     this.code = code
+    // Hash de la transacción cuando ya se firmó: con él se puede consultar
+    // en la red si al final entró o no.
+    this.hash = hash
   }
 }
 
@@ -174,12 +185,15 @@ async function construirYSimular(address, operacion) {
   return StellarSdk.rpc.assembleTransaction(construida, simulacion).build()
 }
 
-async function enviarYEsperar(transaccion) {
+async function enviarYEsperar(transaccion, hashFirmado) {
   let envio
   try {
     envio = await rpc().sendTransaction(transaccion)
   } catch (err) {
-    throw new IntentError('SUBMISSION_FAILED', err.message)
+    // Sin respuesta del RPC no se sabe si la transacción llegó a la red.
+    // Se reporta como TIMEOUT (resultado incierto) y no como fallo, para
+    // que nadie la repita mientras su estado se resuelve con el hash.
+    throw new IntentError('TIMEOUT', `Envío sin respuesta: ${err.message}`, { hash: hashFirmado })
   }
 
   if (envio.status === 'ERROR' || envio.status === 'DUPLICATE') {
@@ -213,8 +227,23 @@ async function enviarYEsperar(transaccion) {
   // hash se devuelve para que el estado se resuelva consultando la red.
   throw new IntentError(
     'TIMEOUT',
-    `La transacción no se confirmó a tiempo. Hash: ${hash}`
+    `La transacción no se confirmó a tiempo. Hash: ${hash}`,
+    { hash }
   )
+}
+
+/**
+ * Estado de una transacción ya enviada.
+ *
+ * @param {string} hash
+ * @returns {Promise<'SUCCESS' | 'FAILED' | 'NOT_FOUND'>}
+ * @throws si el RPC no responde: eso no dice nada sobre la transacción.
+ */
+export async function consultarEstadoTransaccion(hash) {
+  const resultado = await rpc().getTransaction(hash)
+  if (resultado?.status === 'SUCCESS') return 'SUCCESS'
+  if (resultado?.status === 'FAILED') return 'FAILED'
+  return 'NOT_FOUND'
 }
 
 /**
@@ -222,9 +251,13 @@ async function enviarYEsperar(transaccion) {
  *
  * @param {{type: string, amountUsdc?: number, lockYears?: number}} intent
  * @param {object} usuario - fila de `usuarios` con llave pública y custodia
+ * @param {{ alFirmar?: (hash: string) => Promise<void> }} [opciones]
+ *   alFirmar recibe el hash ya firmado y ANTES de enviarlo. Sirve para
+ *   guardarlo: así un envío cuyo resultado se pierde siempre se puede
+ *   resolver consultando la red. Si alFirmar lanza, no se envía nada.
  * @returns {Promise<{ hash: string, intentType: string }>}
  */
-export async function ejecutarIntent(intent, usuario) {
+export async function ejecutarIntent(intent, usuario, { alFirmar } = {}) {
   const definicion = validarIntent(intent)
 
   const address = usuario?.stellar_public_key
@@ -255,6 +288,18 @@ export async function ejecutarIntent(intent, usuario) {
     transaccion.sign(keypair)
   })
 
-  const hash = await enviarYEsperar(transaccion)
+  // hash() puede devolver Uint8Array (no Buffer): toString('hex') no aplica.
+  const hashFirmado = Buffer.from(transaccion.hash()).toString('hex')
+  if (alFirmar) {
+    try {
+      await alFirmar(hashFirmado)
+    } catch (err) {
+      // No se pudo dejar constancia del hash: enviar ahora podría dejar una
+      // operación imposible de rastrear. Se aborta sin tocar la red.
+      throw new IntentError('INTERNAL', `No se pudo registrar el hash: ${err.message}`)
+    }
+  }
+
+  const hash = await enviarYEsperar(transaccion, hashFirmado)
   return { hash, intentType: intent.type }
 }

@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { ArrowUpRight, ArrowDownLeft, ExternalLink, Flame, ShieldCheck } from 'lucide-react'
 import { useKyc } from '../hooks/useKyc'
-import { mensajeDeError } from '../lib/errores'
+import { EstadoError } from '../components/EstadoError'
 import { useMetaPrincipal } from '../hooks/useMetaPrincipal'
 import { useEtherfuseRate } from '../hooks/useEtherfuseRate'
 import { BrandLogo } from '../components/ui/BrandLogo'
@@ -119,7 +119,7 @@ function KycBanner({ usuario, onUsuarioActualizado }) {
       >
         {kyc.cargando ? t('mainScreen.kycLoading') : t('mainScreen.kycCta')}
       </button>
-      {kyc.error && <p className="text-red-400 text-xs" role="alert">{mensajeDeError(kyc.error, t)}</p>}
+      {kyc.error && <EstadoError error={kyc.error} className="sm:basis-full" />}
     </div>
   )
 }

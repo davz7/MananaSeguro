@@ -8,6 +8,12 @@ import { fromMetaForm, toMeta, toOrden } from './mappers'
 
 const conId = (base, id) => `${base}?id=${encodeURIComponent(id)}`
 
+// Tiempos límite por endpoint. Los que dependen de servicios externos son
+// mayores que el límite de Netlify (10 s): así responde el servidor (o su
+// gateway) antes de que el navegador corte sin saber qué pasó.
+const TIMEOUT_ETHERFUSE_MS = 25_000
+const TIMEOUT_FIRMA_MS = 30_000
+
 //  Auth
 
 /** @returns {Promise<{ usuario, sesion: { token, expiresAt }, esNuevo: boolean }>} */
@@ -22,7 +28,7 @@ export function autenticarConGoogle(idToken) {
  * Si no, { onboardingUrl, expiraEn, kycStatus }.
  */
 export function iniciarOnboarding() {
-  return apiJson('/api/etherfuse/onboarding', { method: 'POST' })
+  return apiJson('/api/etherfuse/onboarding', { method: 'POST', timeoutMs: TIMEOUT_ETHERFUSE_MS })
 }
 
 //  Metas
@@ -56,7 +62,11 @@ export function eliminarMeta(id) {
  * @returns {Promise<{ ok: true, transactionHash: string, intentType: string, replayed?: boolean }>}
  */
 export function firmarIntencion(intent, idempotencyKey) {
-  return apiJson('/api/sign-intent', { method: 'POST', body: { intent, idempotencyKey } })
+  return apiJson('/api/sign-intent', {
+    method: 'POST',
+    body: { intent, idempotencyKey },
+    timeoutMs: TIMEOUT_FIRMA_MS,
+  })
 }
 
 export function nuevaIdempotencyKey() {
@@ -65,10 +75,17 @@ export function nuevaIdempotencyKey() {
 
 /**
  * Crea la orden en Etherfuse y devuelve la CLABE única de esa orden.
+ * La idempotencyKey se usa como id de la orden: reintentar con la MISMA
+ * clave nunca crea una segunda orden (devuelve la misma CLABE).
  * @param {number} montoMxn
+ * @param {string} idempotencyKey  UUID
  */
-export function crearDeposito(montoMxn) {
-  return apiJson('/api/etherfuse/deposit', { method: 'POST', body: { montoMxn: Number(montoMxn) } })
+export function crearDeposito(montoMxn, idempotencyKey) {
+  return apiJson('/api/etherfuse/deposit', {
+    method: 'POST',
+    body: { montoMxn: Number(montoMxn), idempotencyKey },
+    timeoutMs: TIMEOUT_ETHERFUSE_MS,
+  })
 }
 
 export async function obtenerOrden(orderId) {

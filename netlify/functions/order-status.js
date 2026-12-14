@@ -11,12 +11,36 @@
 import { createClient } from '@supabase/supabase-js'
 import { createLogger, errorBody } from './_lib/logger.js'
 import { withSession } from './_lib/session.js'
+import { nuncaExistioEnEtherfuse, resolverOrdenCreando, ORDEN_EN_CURSO_MS } from './_lib/ordenesDeposito.js'
 
 const CORS_HEADERS = {
   'Content-Type': 'application/json',
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+}
+
+// Cuántas órdenes `creando` se intentan resolver por petición. Se consultan
+// en paralelo y cada consulta a Etherfuse tiene su propio tiempo límite,
+// así que la respuesta sigue cabiendo en el límite de Netlify.
+const MAX_RESOLVER_POR_PETICION = 3
+
+function listaParaResolver(filas) {
+  const limite = Date.now() - ORDEN_EN_CURSO_MS
+  return filas
+    .filter((f) => f.status === 'creando' && Date.parse(f.updated_at ?? f.created_at ?? '') < limite)
+    .slice(0, MAX_RESOLVER_POR_PETICION)
+}
+
+/** Resuelve en el sitio las órdenes `creando` que ya se pueden resolver. */
+async function resolverPendientes(supabase, filas, log) {
+  const pendientes = listaParaResolver(filas)
+  if (pendientes.length === 0) return filas
+  const resueltas = await Promise.all(
+    pendientes.map((fila) => resolverOrdenCreando({ supabase, fila, log }))
+  )
+  const porId = new Map(resueltas.map((r) => [r.fila.order_id, r.fila]))
+  return filas.map((f) => porId.get(f.order_id) ?? f)
 }
 
 async function handlerConSesion(event, usuarioId) {
@@ -39,7 +63,7 @@ async function handlerConSesion(event, usuarioId) {
     log.info('Consulta por orderId', { orderId })
     const { data, error } = await supabase
       .from('ordenes')
-      .select('order_id, status, monto_mxn, deposit_clabe, updated_at')
+      .select('order_id, status, monto_mxn, deposit_clabe, created_at, updated_at')
       .eq('order_id', orderId)
       // Filtro de propiedad: sin él, cualquier sesión válida podría
       // consultar la orden de otro usuario conociendo su orderId.
@@ -54,14 +78,17 @@ async function handlerConSesion(event, usuarioId) {
       }
     }
 
+    const [orden] = await resolverPendientes(supabase, [data], log)
+
     return {
       statusCode: 200,
       headers: CORS_HEADERS,
       body: JSON.stringify({
-        orderId: data.order_id,
-        status: data.status,
-        montoMxn: data.monto_mxn,
-        updatedAt: data.updated_at,
+        orderId: orden.order_id,
+        status: orden.status,
+        montoMxn: orden.monto_mxn,
+        depositClabe: orden.deposit_clabe ?? null,
+        updatedAt: orden.updated_at,
       }),
     }
   }
@@ -83,15 +110,20 @@ async function handlerConSesion(event, usuarioId) {
     }
   }
 
+  // Las `creando` viejas se resuelven aquí mismo; las que nunca existieron
+  // en Etherfuse (fallidas sin CLABE) no se muestran: no hay nada que pagar.
+  const filas = (await resolverPendientes(supabase, data ?? [], log))
+    .filter((o) => !nuncaExistioEnEtherfuse(o))
+
   // Calcular totales
-  const completadas = (data ?? []).filter(o => o.status === 'completed')
+  const completadas = filas.filter(o => o.status === 'completed')
   const totalMxn = completadas.reduce((sum, o) => sum + Number(o.monto_mxn), 0)
 
   return {
     statusCode: 200,
     headers: CORS_HEADERS,
     body: JSON.stringify({
-      ordenes: data ?? [],
+      ordenes: filas,
       totalMxn,
       totalCompletadas: completadas.length,
     }),
