@@ -5,6 +5,7 @@ import { leerEstadoContrato, stroopsATexto, LecturaError } from './lecturaContra
 const PASSPHRASE = StellarSdk.Networks.TESTNET
 const CONTRATO = 'CA4M25CNPPXIPLXZLJZQBPAOKY5REKUOFNJVTMGJ4RKK4QYNIYIG6NLP'
 const USUARIO = StellarSdk.Keypair.random().publicKey()
+const TOKEN = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA'
 const AHORA = () => new Date('2026-11-30T12:00:00Z')
 
 const sc = {
@@ -92,6 +93,26 @@ describe('leerEstadoContrato', () => {
     const r = await leerEstadoContrato(USUARIO, deps(rpc))
     expect(r).toMatchObject({ cuentaActiva: false, saldoUsdc: '0.0000000', fechaDesbloqueo: null })
     expect(rpc.simulateTransaction).not.toHaveBeenCalled()
+  })
+
+  it('con el token configurado, devuelve el USDC disponible en la cuenta', async () => {
+    const rpc = rpcFalso({ ...valoresBase, balance: sc.i128(10_000_000n) }) // 1 USDC
+    const r = await leerEstadoContrato(USUARIO, { ...deps(rpc), usdcContratoId: TOKEN })
+    expect(r.disponibleUsdc).toBe('1.0000000')
+    expect(r.saldoUsdc).toBe('10.0000000')
+  })
+
+  it('si el saldo del token no se puede leer, disponibleUsdc es null y lo demás sigue', async () => {
+    const rpc = rpcFalso(valoresBase, { falla: 'balance' })
+    const r = await leerEstadoContrato(USUARIO, { ...deps(rpc), usdcContratoId: TOKEN })
+    expect(r.disponibleUsdc).toBeNull()
+    expect(r.saldoUsdc).toBe('10.0000000')
+  })
+
+  it('sin token configurado no consulta el saldo ni agrega el campo', async () => {
+    const rpc = rpcFalso(valoresBase)
+    const r = await leerEstadoContrato(USUARIO, deps(rpc))
+    expect(r).not.toHaveProperty('disponibleUsdc')
   })
 
   it('si una lectura falla, lanza READ_FAILED', async () => {

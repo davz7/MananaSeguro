@@ -183,9 +183,14 @@ jobs:
           fi
           echo "Autoprueba correcta: el escáner detecta semillas de Stellar."
 
+      # Se escanea solo la historia de HEAD (en un PR, el merge del PR
+      # con main), no todas las ramas. Por defecto gitleaks usa --all, y
+      # con fetch-depth: 0 eso incluye las ramas de otras personas: un
+      # secreto en una rama ajena hacía fallar PRs que no lo tocaban.
       - name: Scan repository
         run: |
           gitleaks detect --source . \
+            --log-opts="HEAD" \
             --config .gitleaks.toml \
             --redact \
             --no-banner \

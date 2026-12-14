@@ -19,6 +19,7 @@ import {
   TIMEOUT_TX_SEGUNDOS,
 } from './_lib/soroban.js'
 import { assertPuedeOperar, CuentaInactivaError } from './_lib/cuenta.js'
+import { withSentry, Sentry, flushSentry } from './_lib/sentry.node.js'
 
 const CORS_HEADERS = {
   'Content-Type': 'application/json',
@@ -293,6 +294,12 @@ async function handlerConSesion(event, usuarioId) {
   } catch (err) {
     const codigo = err instanceof IntentError ? err.code : 'INTERNAL'
 
+    // Capturar en Sentry solo errores inesperados (no IntentError)
+    if (!(err instanceof IntentError)) {
+      Sentry.captureException(err)
+      await flushSentry(2000)
+    }
+
     // TIMEOUT es distinto: la transacción PUEDE haberse aplicado. Se deja
     // en proceso, no como fallida, para que un reintento con la misma
     // clave no vuelva a firmar mientras el estado real se resuelve.
@@ -322,9 +329,11 @@ async function marcarFallido(supabase, idempotencyKey, codigo) {
     .eq('idempotency_key', idempotencyKey)
 }
 
-export async function handler(event, context) {
+async function handlerImpl(event, context) {
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 200, headers: CORS_HEADERS, body: '' }
   }
   return withSession(handlerConSesion)(event, context)
 }
+
+export const handler = withSentry(handlerImpl)

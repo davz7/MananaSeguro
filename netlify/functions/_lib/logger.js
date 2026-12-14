@@ -1,35 +1,11 @@
 import { randomUUID } from 'crypto'
+import { REDACTED, STELLAR_SEED_PATTERN, sanitizeString, isSecretKey } from './redaction.js'
 
 const PII_KEY_PATTERN = /email|nombre|displayname/i
 
 const IDENTIFIER_KEY_PATTERN =
   /(^id$|id$|key$|address$|clabe$|wallet|customer|order|quote|usuario|google|stellar|public)/i
 
-/**
- * Campos que contienen material criptográfico o credenciales.
- *
- * Estos NO se truncan: se eliminan por completo. La diferencia importa.
- * Truncar una semilla de Stellar a sus últimos 4 caracteres sigue filtrando
- * 4 caracteres de material secreto en cada línea de log, y los logs se
- * agregan, se retienen y se exportan a terceros.
- *
- * Se sustituyen por un marcador en lugar de borrarse en silencio, para que
- * al depurar se vea que el campo existía y fue redactado, no que faltaba.
- */
-const SECRET_KEY_PATTERN =
-  /(seed|secret|private|passw|passphrase|mnemonic|credential|authorization|bearer|signature|datakey|data_key|ciphertext|plaintext|token|xdr)/i
-
-/**
- * Semilla secreta de Stellar: 56 caracteres base32, "S" seguida de A-D.
- *
- * Esta es la última red de seguridad y la más importante. Las reglas por
- * nombre de campo fallan en cuanto alguien llama a la variable "valor",
- * "data" o "payload". Esta regla no depende del nombre: busca la forma del
- * secreto en cualquier cadena, venga de donde venga.
- */
-const STELLAR_SEED_PATTERN = /\bS[A-D][A-Z2-7]{54}\b/
-
-const REDACTED = '[REDACTED]'
 const MAX_DEPTH = 5
 
 /**
@@ -40,15 +16,6 @@ export function redactIdentifier(value) {
   const s = String(value)
   if (s.length <= 4) return '****'
   return `***${s.slice(-4)}`
-}
-
-/**
- * Sanea una cadena suelta: si contiene una semilla con forma válida, se
- * descarta entera. No se intenta recortar la parte "limpia" porque una
- * cadena que contiene una semilla no tiene parte limpia que valga el riesgo.
- */
-function sanitizeString(value) {
-  return STELLAR_SEED_PATTERN.test(value) ? REDACTED : value
 }
 
 /**
@@ -69,7 +36,7 @@ export function sanitizeMeta(meta, depth = 0, seen = new WeakSet()) {
 
   for (const [key, value] of Object.entries(meta)) {
     // 1. Material criptográfico: fuera, sin importar la forma del valor.
-    if (SECRET_KEY_PATTERN.test(key)) {
+    if (isSecretKey(key)) {
       out[key] = REDACTED
       continue
     }

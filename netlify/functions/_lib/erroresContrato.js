@@ -36,6 +36,25 @@ export const ERRORES_CONTRATO = {
 }
 
 /**
+ * Errores que puede devolver cada función del contrato de ahorro (según los
+ * `return Err(...)` de lib.rs). Si llega un número fuera de esta lista, no
+ * salió de esa función: casi siempre es del contrato del token, cuyos números
+ * chocan con los nuestros (#10 del token = saldo insuficiente; #10 nuestro =
+ * préstamo ya liquidado). En ese caso no se adivina.
+ *
+ * Esto importa porque, desde stellar-sdk 17, el error de la simulación puede
+ * llegar sin el registro de eventos —sin la frase del token ni el id del
+ * contrato que falló—, y entonces la única pista es el número.
+ */
+export const ERRORES_POR_FUNCION = {
+  depositar: [1, 2],
+  retirar: [3, 4, 5],
+  solicitar_prestamo: [3, 6, 7, 8],
+  pagar_prestamo: [9, 10],
+  actualizar_meta: [11],
+}
+
+/**
  * Frases del contrato del token. Se reconocen por texto y no por número
  * porque el número colisiona con el enum del contrato de ahorro.
  */
@@ -49,9 +68,10 @@ const FRASES_TOKEN = [
  *
  * @param {string} mensaje - cadena de diagnóstico completa
  * @param {string} [contratoAhorro] - id del contrato de ahorro
+ * @param {string} [funcion] - función del contrato que se llamó (p. ej. 'depositar')
  * @returns {{ codigo: string, detalle: string }}
  */
-export function traducirErrorContrato(mensaje, contratoAhorro) {
+export function traducirErrorContrato(mensaje, contratoAhorro, funcion) {
   const texto = String(mensaje ?? '')
 
   // 1. El token primero: sus fallos son los más frecuentes y sus frases
@@ -75,6 +95,12 @@ export function traducirErrorContrato(mensaje, contratoAhorro) {
   const mencionaElNuestro = contratoAhorro ? texto.includes(contratoAhorro) : true
 
   if (mencionaOtroContrato && !mencionaElNuestro) {
+    return { codigo: 'SIMULATION_FAILED', detalle: texto }
+  }
+
+  // 3. Un número que esa función no puede devolver no es nuestro.
+  const posibles = funcion ? ERRORES_POR_FUNCION[funcion] : undefined
+  if (posibles && !posibles.includes(numero)) {
     return { codigo: 'SIMULATION_FAILED', detalle: texto }
   }
 

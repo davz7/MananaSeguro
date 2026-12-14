@@ -9,7 +9,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { createLogger } from './_lib/logger.js'
 import { withSession } from './_lib/session.js'
-import { CONTRACT_ID, NETWORK_PASSPHRASE, obtenerRpc } from './_lib/soroban.js'
+import { CONTRACT_ID, NETWORK_PASSPHRASE, USDC_CONTRACT_ID, obtenerRpc } from './_lib/soroban.js'
 import { leerEstadoContrato, LecturaError } from './_lib/lecturaContrato.js'
 
 const CORS_HEADERS = {
@@ -33,6 +33,8 @@ export function dependenciasReales() {
     rpc: obtenerRpc(),
     contratoId: CONTRACT_ID,
     passphrase: NETWORK_PASSPHRASE,
+    // Para devolver también el USDC disponible en la cuenta (disponibleUsdc).
+    usdcContratoId: USDC_CONTRACT_ID,
   }
 }
 

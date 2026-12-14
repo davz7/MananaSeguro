@@ -1,4 +1,5 @@
 import { SignJWT, jwtVerify, errors as joseErrors } from 'jose'
+import { Sentry, flushSentry } from './sentry.node.js'
 
 /**
  * Capa de sesión.
@@ -170,6 +171,8 @@ export function withSession(handler) {
       }
       // Falla de configuración (llave ausente o corta): no es culpa del
       // cliente y no debe presentarse como 401.
+      Sentry.captureException(err)
+      await flushSentry(2000)
       return {
         statusCode: 500,
         headers: { 'Content-Type': 'application/json' },

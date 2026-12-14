@@ -58,10 +58,40 @@ async function simularLectura({ rpc, contratoId, passphrase, cuenta, funcion, us
 }
 
 /**
- * @param {string} usuario  Dirección G... custodial del usuario
- * @param {{ rpc: object, contratoId: string, passphrase: string, ahora?: () => Date }} deps
+ * USDC que el usuario tiene en su cuenta (fuera del contrato de ahorro), en
+ * stroops. Se lee con la función `balance` del contrato del token (SAC).
+ *
+ * Devuelve null si no se puede saber —cuenta inexistente, token no
+ * configurado o fallo del RPC—: quien llama decide qué hacer sin el dato, en
+ * lugar de tratar "no sé" como "cero".
+ *
+ * @param {string} usuario
+ * @param {{ rpc: object, usdcContratoId?: string, passphrase: string, cuenta?: object }} deps
+ * @returns {Promise<bigint | null>}
  */
-export async function leerEstadoContrato(usuario, { rpc, contratoId, passphrase, ahora = () => new Date() }) {
+export async function leerSaldoUsdc(usuario, { rpc, usdcContratoId, passphrase, cuenta }) {
+  if (!usdcContratoId) return null
+  try {
+    const origen = cuenta ?? (await rpc.getAccount(usuario))
+    const valor = await simularLectura({
+      rpc,
+      contratoId: usdcContratoId,
+      passphrase,
+      cuenta: origen,
+      funcion: 'balance',
+      usuario,
+    })
+    return BigInt(valor)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * @param {string} usuario  Dirección G... custodial del usuario
+ * @param {{ rpc: object, contratoId: string, passphrase: string, usdcContratoId?: string, ahora?: () => Date }} deps
+ */
+export async function leerEstadoContrato(usuario, { rpc, contratoId, passphrase, usdcContratoId, ahora = () => new Date() }) {
   // La simulación necesita una cuenta de origen existente. Si la cuenta del
   // usuario aún no existe en la red (T03 no ha corrido), no puede tener nada
   // en el contrato: se responde en cero sin consultar más.
@@ -90,6 +120,14 @@ export async function leerEstadoContrato(usuario, { rpc, contratoId, passphrase,
   const retiroSeg = BigInt(retiro)
   const [saldoPrestamo, mesesPagados] = prestamo
 
+  // USDC disponible en la cuenta para depositar. Es opcional: si no se puede
+  // leer, el estado del contrato se devuelve igual, con el dato en null.
+  const extra = {}
+  if (usdcContratoId) {
+    const disponible = await leerSaldoUsdc(usuario, { rpc, usdcContratoId, passphrase, cuenta })
+    extra.disponibleUsdc = disponible === null ? null : stroopsATexto(disponible)
+  }
+
   return {
     cuenta: usuario,
     cuentaActiva: true,
@@ -102,6 +140,7 @@ export async function leerEstadoContrato(usuario, { rpc, contratoId, passphrase,
       saldoUsdc: stroopsATexto(saldoPrestamo),
       mesesPagados: Number(mesesPagados),
     },
+    ...extra,
     leidoEn: ahora().toISOString(),
   }
 }
