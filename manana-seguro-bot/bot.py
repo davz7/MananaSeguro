@@ -78,12 +78,11 @@ async def que_es(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     await update.message.reply_text(
         "🏦 *¿Qué es Mañana Seguro?*\n\n"
         "App de ahorro para retiro sin banco:\n\n"
-        "1️⃣ Conectas tu wallet Freighter (Stellar)\n"
-        "2️⃣ Depositas desde *$2 USDC*\n"
-        "3️⃣ Tu dinero se invierte en CETES tokenizados vía Etherfuse\n"
-        "4️⃣ Ganas *4.7% APY* en dólares\n"
-        "5️⃣ Cada 5 años recibes incentivo extra de hasta 7%\n"
-        "6️⃣ Al llegar a tu meta, retiras todo a tu wallet\n\n"
+        "1️⃣ Depositas desde *$2 USDC*\n"
+        "2️⃣ Tu dinero se invierte en CETES tokenizados vía Etherfuse\n"
+        "3️⃣ Ganas *4.7% APY* en dólares\n"
+        "4️⃣ Cada 5 años recibes incentivo extra de hasta 7%\n"
+        "5️⃣ Al llegar a tu meta, retiras todo a tu wallet\n\n"
         "🛵 *Carlos, repartidor 32 años:* ahorra $500 pesos/mes "
         "→ *$244,000 pesos* en 20 años\n\n"
         "¿Simulamos tu caso? Usa /simular 👇",
@@ -362,7 +361,7 @@ async def confirmar_deposito(update: Update, context: ContextTypes.DEFAULT_TYPE)
     wallet = context.user_data["wallet"]
 
     await query.edit_message_text(
-        f"⏳ Procesando *{usd(monto)}*...\n\nAbre Freighter y firma la transacción.",
+        f"⏳ Procesando *{usd(monto)}*...",
         parse_mode="Markdown"
     )
 
@@ -511,7 +510,6 @@ async def comando_demo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
             "💻 *La tecnología*\n\n"
             "• *Stellar Soroban* — contrato inteligente del ahorro\n"
             "• *Etherfuse* — CETES tokenizados en blockchain\n"
-            "• *Freighter* — wallet sin custodia\n"
             "• *Este bot* — asesoría y gestión desde Telegram\n\n"
             "Todo on-chain, todo verificable, todo sin banco."
         )),

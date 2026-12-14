@@ -350,17 +350,14 @@
     "resumenCetes": "Tasa bruta CETES",
     "resumenComision": "Comisión plataforma (1%)",
     "resumenFecha": "Fecha de retiro",
-    "resumenAviso": "ℹ Al confirmar, el contrato Soroban ejecuta la transferencia directamente a tu wallet Freighter. Sin intermediarios. La operación quedará registrada on-chain.",
     "btnRetirar": "🏆 Retirar {{monto}} USDC a mi wallet",
     "procesandoTitulo": "Procesando tu retiro",
-    "procesandoDesc": "Firma la transacción en Freighter...",
     "procesandoPasos": [
       "Verificando elegibilidad en el contrato",
       "Calculando comisión de plataforma (1%)",
       "Preparando transferencia a tu wallet"
     ],
     "exitosoTitulo": "¡Retiro completado!",
-    "exitosoSub": "transferidos a tu wallet Freighter",
     "exitosoResumen": "Resumen de tu retiro",
     "exitosoAportado": "Aportado estimado",
     "exitosoRendimiento": "Rendimiento Etherfuse",
@@ -544,10 +541,8 @@
     "solicitarVacio": "🚨 Solicitar — de emergencia",
     "confirmarTitulo": "¿Confirmas el autopréstamo?",
     "confirmarDesc": "Recibirás {{monto}} USDC en tu wallet. Pagarás {{pago}}/mes durante 24 meses.",
-    "confirmarFreighter": "La transacción se procesará de forma segura.",
     "cancelar": "Cancelar",
     "confirmarFirmar": "Confirmar y firmar",
-    "procesando": "Firmando con Freighter y enviando a Soroban testnet...",
     "cargando": "Verificando préstamos activos en Soroban...",
     "intentarDeNuevo": "Intentar de nuevo",
     "txConfirmada": "✅ Transacción confirmada ·",
@@ -641,9 +636,6 @@
       "Proyección",
       "Retiro"
     ],
-    "errorFreighter": "Sesión expirada",
-    "errorFreighterDesc": "Vuelve a iniciar sesión para continuar.",
-    "errorFreighterLink": "Iniciar sesión",
     "errorWallet": "Sin sesión activa",
     "errorWalletDesc": "Inicia sesión para ver tu dashboard.",
     "errorWalletBtn": "Iniciar sesión",
@@ -1161,4 +1153,4 @@
     "SUBMISSION_FAILED": "No se pudo enviar la operación a la red. Puedes reintentar.",
     "TIMEOUT": "La operación no se confirmó a tiempo. Estamos verificando su estado."
   }
-}
+}

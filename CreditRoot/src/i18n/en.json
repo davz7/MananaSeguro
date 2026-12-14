@@ -350,17 +350,14 @@
     "resumenCetes": "Gross CETES rate",
     "resumenComision": "Platform fee (1%)",
     "resumenFecha": "Retirement date",
-    "resumenAviso": "ℹ Upon confirmation, the Soroban contract executes the transfer directly to your Freighter wallet. No intermediaries. The operation will be recorded on-chain.",
     "btnRetirar": "🏆 Withdraw {{monto}} USDC to my wallet",
     "procesandoTitulo": "Processing your withdrawal",
-    "procesandoDesc": "Sign the transaction in Freighter...",
     "procesandoPasos": [
       "Verifying eligibility in the contract",
       "Calculating platform fee (1%)",
       "Preparing transfer to your wallet"
     ],
     "exitosoTitulo": "Withdrawal completed!",
-    "exitosoSub": "transferred to your Freighter wallet",
     "exitosoResumen": "Your withdrawal summary",
     "exitosoAportado": "Estimated contributed",
     "exitosoRendimiento": "Etherfuse yield",
@@ -544,10 +541,8 @@
     "solicitarVacio": "🚨 Request — emergency loan",
     "confirmarTitulo": "Confirm your autoloan?",
     "confirmarDesc": "You'll receive {{monto}} USDC in your wallet. You'll pay {{pago}}/month for 24 months.",
-    "confirmarFreighter": "The transaction will be processed securely.",
     "cancelar": "Cancel",
     "confirmarFirmar": "Confirm and sign",
-    "procesando": "Signing with Freighter and sending to Soroban testnet...",
     "cargando": "Checking active loans on Soroban...",
     "intentarDeNuevo": "Try again",
     "txConfirmada": "✅ Transaction confirmed ·",
@@ -641,9 +636,6 @@
       "Projection",
       "Retirement"
     ],
-    "errorFreighter": "Session expired",
-    "errorFreighterDesc": "Sign in again to continue.",
-    "errorFreighterLink": "Sign in",
     "errorWallet": "No active session",
     "errorWalletDesc": "Sign in to see your dashboard.",
     "errorWalletBtn": "Sign in",
@@ -1161,4 +1153,4 @@
     "SUBMISSION_FAILED": "The operation couldn't be sent to the network. You can retry.",
     "TIMEOUT": "The operation wasn't confirmed in time. We're checking its status."
   }
-}
+}

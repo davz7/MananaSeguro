@@ -2,10 +2,6 @@
 
 React + Vite frontend for the MananaSeguro retirement savings platform, built on the Stellar blockchain with Etherfuse StableBond integration.
 
-## Overview
-
-CreditRoot is the web interface for MananaSeguro — a pension/retirement savings product targeting Mexican workers. It connects to the Stellar network via the Freighter wallet and uses Etherfuse StableBonds as the savings instrument.
-
 ## Folder Structure
 
 ```
@@ -28,7 +24,6 @@ src/
 │   └── useRetirementProjection.js  # Calculates retirement projections
 ├── lib/                    # Third-party integrations
 │   ├── stellar.js          # Stellar SDK helpers
-│   └── wallet.js           # Freighter wallet connection utilities
 ├── screens/                # Full-page views
 │   ├── LandingScreen.jsx
 │   ├── AuthScreen.jsx
@@ -56,8 +51,6 @@ npm run dev
 
 Open `http://localhost:5173` in your browser.
 
-> To test wallet flows, install the [Freighter browser extension](https://www.freighter.app/) and connect to Stellar Testnet.
-
 ## Available Scripts
 
 | Script | Description |
@@ -76,7 +69,6 @@ Open `http://localhost:5173` in your browser.
 | `src/app/AppShell.jsx` | Main layout wrapper (nav + page content) |
 | `src/app/navigation.js` | Route and navigation definitions |
 | `src/lib/stellar.js` | Stellar network helpers (send, fetch balance) |
-| `src/lib/wallet.js` | Freighter wallet connection logic |
 | `src/hooks/useEtherfuseRate.js` | Live yield rate from Etherfuse API |
 | `src/hooks/useRetirementProjection.js` | Core retirement math |
 | `src/utils/formatters.js` | Currency (MXN/USD) and date formatters |

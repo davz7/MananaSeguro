@@ -28,7 +28,6 @@ MananaSeguro/
 ├── CreditRoot/              # Frontend — React 19 + Vite + Bootstrap 5
 │   ├── src/features/        # dashboard, simulator, withdrawal, referrals, planner
 │   ├── src/screens/         # Landing, Auth, Home, Dashboard, Planner, Withdrawal
-│   ├── src/lib/             # stellar.js (Soroban SDK), wallet.js (Freighter)
 │   └── src/hooks/           # useEtherfuseRate, useRetirementProjection
 │
 ├── manana-seguro-bot/       # Telegram bot — Python + Claude Haiku (Anthropic)
@@ -100,7 +99,6 @@ flowchart LR
 | Layer | Technology |
 |---|---|
 | Frontend | React 19, Vite, Bootstrap 5 |
-| Wallet | Freighter (Stellar) |
 | Blockchain | Stellar Testnet + Soroban SDK |
 | Yield | Etherfuse Stablebonds (tokenized CETES) |
 | Bot | Python 3, python-telegram-bot 21, Claude Haiku |
@@ -111,7 +109,6 @@ flowchart LR
 ## Features
 
 - **Live retirement calculator** — with real CETES rate from Etherfuse
-- **Non-custodial wallet connection** — via Freighter
 - **Savings dashboard** — locked balance, goal progress, contribution history
 - **Interactive simulator** — personalized projections with loyalty incentives
 - **Emergency auto-loan** — up to 30% of balance at 0.5%/month, 24 months
@@ -125,7 +122,6 @@ flowchart LR
 
 - Node.js 18+
 - Python 3.10+
-- [Freighter](https://freighter.app/) browser extension
 - Stellar Testnet account with test USDC
 
 ### Frontend (CreditRoot)

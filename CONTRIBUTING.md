@@ -159,7 +159,6 @@ test: add unit tests for calcular_proyeccion
 
 To protect the integrity of the project, **we will not merge PRs** that:
 
-- Modify Freighter authentication flow or wallet connection logic without prior discussion
 - Change the Etherfuse integration without a related issue
 - Introduce new dependencies without clear justification
 - Hardcode API keys, tokens, or secrets anywhere in the codebase
