@@ -50,8 +50,23 @@ export function expirarSesion() {
 
 //  Errores
 
+// Códigos de fallas de red generados en el navegador (no vienen del backend).
+//   NETWORK_OFFLINE  → sin conexión: el navegador está offline o fetch no
+//                      obtuvo respuesta (DNS, conexión cortada, CORS)
+//   NETWORK_TIMEOUT  → la petición superó su tiempo límite
+//   ABORTED          → la canceló quien llamó (p. ej. la pantalla se cerró)
+export const NETWORK_OFFLINE = 'NETWORK_OFFLINE'
+export const NETWORK_TIMEOUT = 'NETWORK_TIMEOUT'
+export const ABORTED = 'ABORTED'
+
+/** Tiempo límite por defecto de una petición. */
+export const TIMEOUT_DEFAULT_MS = 15_000
+
 export class ApiError extends Error {
-  constructor({ status, code, message, requestId = null, data = null, esDeSistema = false, url = null, method = null }) {
+  constructor({
+    status, code, message, requestId = null, data = null, esDeSistema = false,
+    url = null, method = null, enviada = true, duracionMs = null,
+  }) {
     super(message)
     this.name = 'ApiError'
     this.status = status
@@ -66,6 +81,11 @@ export class ApiError extends Error {
     this.esDeSistema = esDeSistema
     this.url = url
     this.method = method
+    // false solo si es seguro que la petición nunca salió del navegador
+    // (estaba offline). Con true, una petición que falló PUDO llegar al
+    // servidor: lo usa esResultadoIncierto() en lib/errores.js.
+    this.enviada = enviada
+    this.duracionMs = duracionMs
   }
 }
 
@@ -73,11 +93,15 @@ export class ApiError extends Error {
 function registrarError(err) {
   const destino = [err.method, err.url].filter(Boolean).join(' ')
   const estado = err.status === 0 ? 'sin respuesta' : `HTTP ${err.status}`
+  const duracion = err.duracionMs != null ? ` · ${err.duracionMs} ms` : ''
   console.error(
-    `[API] ${destino} → ${estado} · ${err.code}${err.esDeSistema ? ' · error de sistema' : ''}`,
+    `[API] ${destino} → ${estado} · ${err.code}${err.esDeSistema ? ' · error de sistema' : ''}${duracion}`,
     { mensaje: err.message, requestId: err.requestId, respuesta: err.data },
   )
 }
+
+const navegadorOffline = () =>
+  typeof navigator !== 'undefined' && navigator.onLine === false
 
 const CODIGO_POR_STATUS = {
   400: 'BAD_REQUEST',
@@ -147,41 +171,80 @@ async function leerCuerpo(res) {
 /**
  * Petición JSON. Devuelve el cuerpo ya parseado o lanza ApiError.
  *
+ * Toda falla termina en un estado definido: nunca se queda colgada (tiempo
+ * límite) y nunca sale un TypeError crudo (la lectura del cuerpo también
+ * está cubierta).
+ *
  * @param {string} url
- * @param {{ method?: string, body?: unknown, headers?: HeadersInit, auth?: boolean }} [opciones]
+ * @param {{
+ *   method?: string, body?: unknown, headers?: HeadersInit, auth?: boolean,
+ *   timeoutMs?: number, signal?: AbortSignal,
+ * }} [opciones]
  *   auth=false para endpoints públicos (no manda token ni dispara el logout en 401).
+ *   timeoutMs: tiempo límite de toda la petición, incluida la lectura del cuerpo.
+ *   signal: para cancelarla desde fuera (sale como ABORTED, sin registrar).
  */
-export async function apiJson(url, { method = 'GET', body, headers, auth = true } = {}) {
+export async function apiJson(url, {
+  method = 'GET', body, headers, auth = true, timeoutMs = TIMEOUT_DEFAULT_MS, signal,
+} = {}) {
+  const inicio = Date.now()
+  const falla = (code, message, extra = {}) => new ApiError({
+    status: 0, code, message, url, method, duracionMs: Date.now() - inicio, ...extra,
+  })
+
+  // Sin red no se intenta: así es seguro que la petición no salió.
+  if (navegadorOffline()) {
+    const err = falla(NETWORK_OFFLINE, 'navigator.onLine = false', { enviada: false })
+    registrarError(err)
+    throw err
+  }
+  if (signal?.aborted) throw falla(ABORTED, 'Cancelada', { enviada: false })
+
   const h = new Headers(headers)
   if (body !== undefined) h.set('Content-Type', 'application/json')
   h.set('Accept', 'application/json')
+
+  // Un controlador propio para saber QUIÉN canceló: el tiempo límite o quien
+  // llamó. (AbortSignal.any no está en todos los navegadores todavía.)
+  const controlador = new AbortController()
+  let porTiempo = false
+  const temporizador = setTimeout(() => { porTiempo = true; controlador.abort() }, timeoutMs)
+  const alCancelar = () => controlador.abort()
+  signal?.addEventListener('abort', alCancelar)
 
   const init = {
     method,
     headers: h,
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal: controlador.signal,
   }
 
-  let res
+  let res = null
+  let data
   try {
     res = auth ? await apiFetch(url, init) : await fetch(url, init)
+    data = await leerCuerpo(res)
   } catch (err) {
-    const errorRed = new ApiError({
-      status: 0,
-      code: 'NETWORK',
-      // Texto técnico para la consola; la pantalla muestra "error con el sistema"
-      message: err?.message || 'Network error',
-      esDeSistema: true,
-      url,
-      method,
-    })
+    const status = res?.status ?? 0
+    let errorRed
+    if (porTiempo) {
+      errorRed = falla(NETWORK_TIMEOUT, `Sin respuesta en ${timeoutMs} ms`, { status })
+    } else if (controlador.signal.aborted) {
+      throw falla(ABORTED, 'Cancelada', { status })
+    } else {
+      // Texto técnico para la consola; la pantalla muestra "sin conexión"
+      errorRed = falla(NETWORK_OFFLINE, err?.message || 'Network error', { status })
+    }
     registrarError(errorRed)
     throw errorRed
+  } finally {
+    clearTimeout(temporizador)
+    signal?.removeEventListener('abort', alCancelar)
   }
 
-  const data = await leerCuerpo(res)
   if (!res.ok) {
     const error = normalizarError(res.status, data, { url, method })
+    error.duracionMs = Date.now() - inicio
     registrarError(error)
     throw error
   }

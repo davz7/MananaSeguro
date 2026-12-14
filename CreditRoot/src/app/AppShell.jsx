@@ -16,6 +16,7 @@ import { DataProfile } from '../screens/DataProfile'
 import { DataAccount } from '../screens/DataAccount'
 import { DepositsScreen } from '../screens/DepositsScreen'
 import { AboutScreen } from '../screens/AboutScreen'
+import { BannerSinConexion } from '../components/BannerSinConexion'
 import {
   SESION_EXPIRADA_EVENT,
   expirarSesion,
@@ -122,6 +123,8 @@ export function AppShell() {
   const soloInvitado = (elemento) => (estaAutenticado ? <Navigate to="/main" replace /> : elemento)
 
   return (
+    <>
+    <BannerSinConexion />
     <Routes>
       {/*  Públicas  */}
       <Route path="/" element={
@@ -171,5 +174,6 @@ export function AppShell() {
 
       <Route path="/*" element={<Navigate to={estaAutenticado ? '/main' : '/signin'} replace />} />
     </Routes>
+    </>
   )
 }

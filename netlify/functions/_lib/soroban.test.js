@@ -297,6 +297,50 @@ describe('ejecutarIntent — fallos de red y de contrato', () => {
   })
 })
 
+describe('ejecutarIntent — hash registrado antes de enviar (D3)', () => {
+  it('llama a alFirmar con el hash ANTES de sendTransaction', async () => {
+    const orden = []
+    const enviar = rpcSim.servidor.sendTransaction
+    rpcSim.servidor.sendTransaction = async (tx) => { orden.push('enviar'); return enviar(tx) }
+    await ejecutarIntent({ type: 'withdraw' }, usuario, {
+      alFirmar: async (hash) => { orden.push('alFirmar'); expect(hash).toMatch(/^[0-9a-f]{64}$/) },
+    })
+    expect(orden).toEqual(['alFirmar', 'enviar'])
+  })
+
+  it('el hash entregado es el de la transacción firmada', async () => {
+    let hashRegistrado
+    await ejecutarIntent({ type: 'withdraw' }, usuario, { alFirmar: async (h) => { hashRegistrado = h } })
+    expect(hashRegistrado).toBe(Buffer.from(rpcSim.estado.enviadas[0].hash()).toString('hex'))
+    expect(hashRegistrado).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('si alFirmar falla no se envía nada y sale INTERNAL', async () => {
+    await expect(
+      ejecutarIntent({ type: 'withdraw' }, usuario, { alFirmar: async () => { throw new Error('db caída') } })
+    ).rejects.toMatchObject({ code: 'INTERNAL' })
+    expect(rpcSim.estado.enviadas).toHaveLength(0)
+  })
+
+  it('si sendTransaction no responde, sale TIMEOUT con el hash (resultado incierto, no fallo)', async () => {
+    rpcSim.servidor.sendTransaction = async () => { throw new Error('socket hang up') }
+    let hashRegistrado
+    const error = await ejecutarIntent({ type: 'withdraw' }, usuario, {
+      alFirmar: async (h) => { hashRegistrado = h },
+    }).catch((e) => e)
+    expect(error).toMatchObject({ code: 'TIMEOUT', hash: hashRegistrado })
+  })
+
+  it('consultarEstadoTransaccion traduce el estado del RPC', async () => {
+    const { consultarEstadoTransaccion } = await import('./soroban.js')
+    await expect(consultarEstadoTransaccion('h')).resolves.toBe('SUCCESS')
+    _setRpc(crearRpcSimulado({ txFalla: true }).servidor)
+    await expect(consultarEstadoTransaccion('h')).resolves.toBe('FAILED')
+    _setRpc(crearRpcSimulado({ txNoConfirma: true }).servidor)
+    await expect(consultarEstadoTransaccion('h')).resolves.toBe('NOT_FOUND')
+  })
+})
+
 describe('ejecutarIntent — saldo de USDC antes de depositar', () => {
   it('INSUFFICIENT_BALANCE si el USDC no alcanza, sin simular, firmar ni enviar', async () => {
     // Caso real: 5 USDC de fondeo, 4 ya en el contrato, queda 1 y se piden 2.

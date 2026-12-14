@@ -3,13 +3,18 @@
 // Maquina de estados de ordenes de depósito.
 //
 // Estados confirmados:
-//   created   → asignado al crear la orden (etherfuse-deposit.js)
+//   creando   → la fila se registra ANTES de pedir la orden a Etherfuse.
+//               Significa "todavía no sabemos qué tiene Etherfuse": por eso
+//               acepta cualquier estado real que Etherfuse reporte después.
+//               Así ninguna orden creada allá queda sin registro aquí.
+//   created   → Etherfuse confirmó la orden y devolvió la CLABE
 //   funded    → asignado por webhook order_updated de Etherfuse
 //   completed → asignado por webhook order_updated de Etherfuse
 
 const TRANSICIONES_VALIDAS = {
-  null: ['created'],
+  null: ['creando', 'created'],
 
+  creando: ['created', 'funded', 'completed', 'failed', 'cancelled'],
   created: ['funded', 'failed', 'cancelled'],
   funded: ['completed', 'failed'],
 

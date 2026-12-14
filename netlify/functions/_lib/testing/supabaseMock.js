@@ -19,7 +19,7 @@ export function crearSupabaseMock(resolver) {
       ...Object.fromEntries(
         [
           'from', 'select', 'insert', 'upsert', 'update', 'delete',
-          'eq', 'neq', 'or', 'order', 'limit',
+          'eq', 'neq', 'or', 'order', 'limit', 'lt', 'gte',
         ].map((metodo) => [
           metodo,
           (...args) => {

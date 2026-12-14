@@ -350,17 +350,14 @@
     "resumenCetes": "Tasa bruta CETES",
     "resumenComision": "Comisión plataforma (1%)",
     "resumenFecha": "Fecha de retiro",
-    "resumenAviso": "ℹ Al confirmar, el contrato Soroban ejecuta la transferencia directamente a tu wallet Freighter. Sin intermediarios. La operación quedará registrada on-chain.",
     "btnRetirar": "🏆 Retirar {{monto}} USDC a mi wallet",
     "procesandoTitulo": "Procesando tu retiro",
-    "procesandoDesc": "Firma la transacción en Freighter...",
     "procesandoPasos": [
       "Verificando elegibilidad en el contrato",
       "Calculando comisión de plataforma (1%)",
       "Preparando transferencia a tu wallet"
     ],
     "exitosoTitulo": "¡Retiro completado!",
-    "exitosoSub": "transferidos a tu wallet Freighter",
     "exitosoResumen": "Resumen de tu retiro",
     "exitosoAportado": "Aportado estimado",
     "exitosoRendimiento": "Rendimiento Etherfuse",
@@ -544,10 +541,8 @@
     "solicitarVacio": "🚨 Solicitar — de emergencia",
     "confirmarTitulo": "¿Confirmas el autopréstamo?",
     "confirmarDesc": "Recibirás {{monto}} USDC en tu wallet. Pagarás {{pago}}/mes durante 24 meses.",
-    "confirmarFreighter": "La transacción se procesará de forma segura.",
     "cancelar": "Cancelar",
     "confirmarFirmar": "Confirmar y firmar",
-    "procesando": "Firmando con Freighter y enviando a Soroban testnet...",
     "cargando": "Verificando préstamos activos en Soroban...",
     "intentarDeNuevo": "Intentar de nuevo",
     "txConfirmada": "✅ Transacción confirmada ·",
@@ -641,9 +636,6 @@
       "Proyección",
       "Retiro"
     ],
-    "errorFreighter": "Sesión expirada",
-    "errorFreighterDesc": "Vuelve a iniciar sesión para continuar.",
-    "errorFreighterLink": "Iniciar sesión",
     "errorWallet": "Sin sesión activa",
     "errorWalletDesc": "Inicia sesión para ver tu dashboard.",
     "errorWalletBtn": "Iniciar sesión",
@@ -986,6 +978,7 @@
     "empty": "Sin movimientos aún",
     "status": {
       "processing": "En proceso",
+      "verifying": "Verificando",
       "completed": "Completada",
       "failed": "Fallida",
       "funded": "Pago recibido",
@@ -1143,7 +1136,39 @@
     "nota": "Puedes revisar cómo tratamos y resguardamos tus datos conforme a lo establecido en la ley",
     "aqui": "aquí"
   },
+  "estadoError": {
+    "sinConexion": {
+      "titulo": "Sin conexión",
+      "descripcion": "No pudimos comunicarnos con el servidor. Revisa tu conexión a internet e intenta de nuevo."
+    },
+    "tiempoAgotado": {
+      "titulo": "Tiempo de espera agotado",
+      "descripcion": "El servidor tardó demasiado en responder. Puede ser una falla temporal; intenta de nuevo en unos segundos."
+    },
+    "servidor": {
+      "titulo": "Error del servidor",
+      "descripcion": "Ocurrió un error de nuestro lado. Ya quedó registrado; intenta de nuevo más tarde."
+    },
+    "reintentar": "Reintentar",
+    "reintentando": "Reintentando…",
+    "idSoporte": "ID para soporte"
+  },
+  "conexion": {
+    "sinRed": "Estás sin conexión. Las operaciones se pausarán hasta que vuelva la red."
+  },
+  "verificacion": {
+    "titulo": "Verificando tu operación",
+    "deposito": "Perdimos la respuesta del servidor. Estamos confirmando tu orden de depósito; no generes otra.",
+    "prestamo": "Perdimos la respuesta del servidor. Estamos confirmando tu solicitud en la red; no la repitas.",
+    "agotada": "Aún no pudimos confirmar el resultado. Puedes reintentar: no se duplicará la operación.",
+    "detener": "Dejar de verificar"
+  },
   "apiErrors": {
+    "NETWORK_OFFLINE": "No hay conexión a internet. Revisa tu red e intenta de nuevo.",
+    "NETWORK_TIMEOUT": "El servidor tardó demasiado en responder. Intenta de nuevo.",
+    "ORDEN_PENDIENTE": "Tu orden se está verificando. En unos segundos verás tu CLABE.",
+    "IDEMPOTENCIA_CONFLICTO": "Esta solicitud ya se usó con otros datos. Genera un nuevo depósito.",
+    "ORDEN_CERRADA": "Esta orden ya no está activa. Genera un nuevo depósito.",
     "SYSTEM": "Ocurrió un error con el sistema. Intenta de nuevo más tarde.",
     "UNAUTHENTICATED": "Tu sesión expiró. Inicia sesión de nuevo.",
     "INVALID_INTENT": "La operación solicitada no es válida.",

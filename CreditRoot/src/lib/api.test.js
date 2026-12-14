@@ -7,6 +7,7 @@ import {
   leerSesion,
   normalizarError,
   sesionVigente,
+  TIMEOUT_DEFAULT_MS,
 } from './api'
 
 function respuesta(status, body) {
@@ -114,9 +115,9 @@ describe('apiJson', () => {
     window.removeEventListener(SESION_EXPIRADA_EVENT, listener)
   })
 
-  it('error de red → ApiError NETWORK', async () => {
+  it('error de red → ApiError NETWORK_OFFLINE (petición enviada: resultado incierto)', async () => {
     fetch.mockRejectedValue(new TypeError('Failed to fetch'))
-    await expect(apiJson('/api/x')).rejects.toMatchObject({ status: 0, code: 'NETWORK' })
+    await expect(apiJson('/api/x')).rejects.toMatchObject({ status: 0, code: 'NETWORK_OFFLINE', enviada: true })
   })
 
   it('cuerpo no JSON en error → error de sistema (el texto crudo no se usa como mensaje)', async () => {
@@ -142,5 +143,106 @@ describe('apiJson', () => {
       expect.stringContaining('[API] PATCH /api/metas → HTTP 404 · NOT_FOUND · error de sistema'),
       expect.any(Object),
     )
+  })
+})
+
+// ── D3: fallas de red con estado definido ───────────────────────────────
+
+// fetch que nunca responde hasta que lo cancelan (como una red colgada).
+function fetchColgado() {
+  return vi.fn((_url, { signal }) => new Promise((_ok, fallo) => {
+    signal.addEventListener('abort', () => {
+      const e = new Error('The operation was aborted.')
+      e.name = 'AbortError'
+      fallo(e)
+    })
+  }))
+}
+
+describe('apiJson — tiempo límite, sin conexión y cancelación', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('una petición colgada termina en NETWORK_TIMEOUT al cumplirse el tiempo límite', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', fetchColgado())
+    const promesa = apiJson('/api/x', { timeoutMs: 5_000 })
+    const esperado = expect(promesa).rejects.toMatchObject({ code: 'NETWORK_TIMEOUT', status: 0 })
+    await vi.advanceTimersByTimeAsync(5_000)
+    await esperado
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('NETWORK_TIMEOUT'), expect.any(Object))
+  })
+
+  it('el tiempo límite por defecto es TIMEOUT_DEFAULT_MS', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', fetchColgado())
+    const promesa = apiJson('/api/x')
+    let resuelta = false
+    promesa.catch(() => { resuelta = true })
+    await vi.advanceTimersByTimeAsync(TIMEOUT_DEFAULT_MS - 1)
+    expect(resuelta).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(promesa).rejects.toMatchObject({ code: 'NETWORK_TIMEOUT' })
+  })
+
+  it('el tiempo límite también cubre la lectura del cuerpo', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn(async (_url, { signal }) => ({
+      ok: true,
+      status: 200,
+      text: () => new Promise((_ok, fallo) => signal.addEventListener('abort', () => fallo(new Error('aborted')))),
+    })))
+    const promesa = apiJson('/api/x', { timeoutMs: 1_000 })
+    const esperado = expect(promesa).rejects.toMatchObject({ code: 'NETWORK_TIMEOUT', status: 200 })
+    await vi.advanceTimersByTimeAsync(1_000)
+    await esperado
+  })
+
+  it('si se corta la conexión leyendo el cuerpo sale ApiError, no un TypeError crudo', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      text: async () => { throw new TypeError('network error') },
+    })))
+    const err = await apiJson('/api/x').catch((e) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err).toMatchObject({ code: 'NETWORK_OFFLINE', status: 200 })
+  })
+
+  it('con el navegador offline no intenta la petición (enviada = false)', async () => {
+    const fetchEspia = vi.fn()
+    vi.stubGlobal('fetch', fetchEspia)
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    await expect(apiJson('/api/x', { method: 'POST', body: {} }))
+      .rejects.toMatchObject({ code: 'NETWORK_OFFLINE', enviada: false })
+    expect(fetchEspia).not.toHaveBeenCalled()
+  })
+
+  it('cancelada por quien llama → ABORTED, sin registrar en consola', async () => {
+    vi.stubGlobal('fetch', fetchColgado())
+    const controlador = new AbortController()
+    const promesa = apiJson('/api/x', { signal: controlador.signal })
+    controlador.abort()
+    await expect(promesa).rejects.toMatchObject({ code: 'ABORTED' })
+    expect(console.error).not.toHaveBeenCalled()
+  })
+
+  it('limpia el temporizador cuando la petición termina bien', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn(async () => respuesta(200, { ok: true })))
+    await apiJson('/api/x')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('504 del gateway sin código propio conserva el status para clasificarlo', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => respuesta(504, '<html>Gateway Timeout</html>')))
+    await expect(apiJson('/api/x')).rejects.toMatchObject({ status: 504, esDeSistema: true })
   })
 })

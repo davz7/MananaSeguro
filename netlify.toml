@@ -6,6 +6,10 @@
   directory = "netlify/functions"
   node_bundler = "esbuild"
 
+# Resuelve órdenes de depósito que quedaron en `creando` tras una falla de red.
+[functions."reconciliar-ordenes"]
+  schedule = "*/10 * * * *"
+
 [dev]
   command = "npm run dev --prefix CreditRoot"
   targetPort = 5173
