@@ -34,6 +34,8 @@ pub enum Error {
     MetaInvalida = 11,
     /// El contrato ya fue inicializado: admin y token no se pueden reemplazar.
     YaInicializado = 12,
+    /// El contrato aún no ha sido inicializado.
+    NoInicializado = 13,
 }
 
 // Storage Keys
@@ -159,6 +161,7 @@ impl MananaSeguroContract {
         anios_bloqueo: u32,
     ) -> Result<(), Error> {
         usuario.require_auth();
+        let usdc = leer_usdc(&env)?;
 
         if monto < MIN_DEPOSIT {
             return Err(Error::MontoBajoMinimo);
@@ -168,7 +171,6 @@ impl MananaSeguroContract {
         }
 
         // Transferir USDC del usuario al contrato
-        let usdc: Address = env.storage().instance().get(&DataKey::UsdcToken).unwrap();
         let token_client = token::Client::new(&env, &usdc);
         token_client.transfer(&usuario, &env.current_contract_address(), &monto);
 
@@ -263,6 +265,8 @@ impl MananaSeguroContract {
     /// `Error::PrestamoPendiente` si tiene un préstamo activo sin liquidar.
     pub fn retirar(env: Env, usuario: Address) -> Result<(), Error> {
         usuario.require_auth();
+        let usdc = leer_usdc(&env)?;
+        let admin = leer_admin(&env)?;
 
         let saldo: i128 = env
             .storage()
@@ -309,12 +313,10 @@ impl MananaSeguroContract {
         let monto_usuario = saldo - comision;
 
         // Transferir USDC al usuario
-        let usdc: Address = env.storage().instance().get(&DataKey::UsdcToken).unwrap();
         let token_client = token::Client::new(&env, &usdc);
         token_client.transfer(&env.current_contract_address(), &usuario, &monto_usuario);
 
         // Transferir comisión al admin
-        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
         token_client.transfer(&env.current_contract_address(), &admin, &comision);
 
         // Limpiar estado del usuario
@@ -355,6 +357,7 @@ impl MananaSeguroContract {
     /// `Error::MontoPrestamoBajoMinimo` si el monto es menor a 1 USDC.
     pub fn solicitar_prestamo(env: Env, usuario: Address, monto: i128) -> Result<(), Error> {
         usuario.require_auth();
+        let usdc = leer_usdc(&env)?;
 
         let saldo: i128 = env
             .storage()
@@ -394,7 +397,6 @@ impl MananaSeguroContract {
             .set(&DataKey::PrestamoMeses(usuario.clone()), &0u32);
 
         // Transferir USDC al usuario
-        let usdc: Address = env.storage().instance().get(&DataKey::UsdcToken).unwrap();
         let token_client = token::Client::new(&env, &usdc);
         token_client.transfer(&env.current_contract_address(), &usuario, &monto);
 
@@ -419,6 +421,8 @@ impl MananaSeguroContract {
     /// `Error::PrestamoYaLiquidado` si ya está liquidado.
     pub fn pagar_prestamo(env: Env, usuario: Address) -> Result<(), Error> {
         usuario.require_auth();
+        let usdc = leer_usdc(&env)?;
+        let admin = leer_admin(&env)?;
 
         let saldo_prestamo: i128 = env
             .storage()
@@ -447,12 +451,10 @@ impl MananaSeguroContract {
         let pago_total = capital_mes + interes_mes;
 
         // Transferir pago del usuario al contrato
-        let usdc: Address = env.storage().instance().get(&DataKey::UsdcToken).unwrap();
         let token_client = token::Client::new(&env, &usdc);
         token_client.transfer(&usuario, &env.current_contract_address(), &pago_total);
 
         // Transferir interés al admin
-        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
         token_client.transfer(&env.current_contract_address(), &admin, &interes_mes);
 
         // Actualizar saldo del préstamo
@@ -522,6 +524,22 @@ impl MananaSeguroContract {
         extender_usuario(&env, &usuario);
         Ok(())
     }
+}
+
+// ─── Configuración ────────────────────────────────────────────────────────────
+
+fn leer_admin(env: &Env) -> Result<Address, Error> {
+    env.storage()
+        .instance()
+        .get(&DataKey::Admin)
+        .ok_or(Error::NoInicializado)
+}
+
+fn leer_usdc(env: &Env) -> Result<Address, Error> {
+    env.storage()
+        .instance()
+        .get(&DataKey::UsdcToken)
+        .ok_or(Error::NoInicializado)
 }
 
 // ─── TTL ──────────────────────────────────────────────────────────────────────
