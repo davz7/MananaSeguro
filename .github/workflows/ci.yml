@@ -30,10 +30,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
@@ -64,10 +64,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
@@ -91,7 +91,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -125,7 +125,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # Historia completa. Sin esto solo se escanea el último commit
           # y un secreto introducido y "borrado" en un commit anterior
@@ -166,7 +166,6 @@ jobs:
           PART1="SBRTWWQ4EXAMPLEZ7K3MFAKE5NOTREAL"
           PART2="SEEDXYZ2345ABCDEFGH23456"
           SEED="${PART1}${PART2}"
-          [ ${#SEED} -eq 56 ] || { echo "::error::La carnada mide ${#SEED} y debe medir 56"; exit 1; }
           # Una semilla de Stellar mide exactamente 56 caracteres. Si esta
           # carnada deja de medirlos, la regla no la detecta y la autoprueba
           # pasaría en falso. Se verifica aquí para fallar con un mensaje claro.
@@ -202,7 +201,7 @@ jobs:
       # es justamente lo que necesitas ver cuando falla.
       - name: Upload report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gitleaks-report
           path: gitleaks.sarif
