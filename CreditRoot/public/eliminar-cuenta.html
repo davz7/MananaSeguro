@@ -53,16 +53,6 @@
 
   <p class="nota">Esta es una versión de prueba en la red de prueba (testnet) de Stellar: no maneja dinero real. Si solo quieres dejar de usar la app sin borrar tus datos, basta con cerrar sesión y desinstalarla.</p>
 </main>
-<script>
-  // El correo del equipo que atiende las solicitudes.
-  const CORREO = 'contactomananaseguro@gmail.com';
-
-  const asunto = encodeURIComponent('Eliminar mi cuenta');
-  const cuerpo = encodeURIComponent('Hola, quiero que eliminen mi cuenta de Mañana Seguro y mis datos. Envío este correo desde la cuenta de Google con la que entro a la app.');
-  const enlace = `mailto:${CORREO}?subject=${asunto}&body=${cuerpo}`;
-  document.getElementById('correo').textContent = CORREO;
-  document.getElementById('correo-texto').href = enlace;
-  document.getElementById('boton-correo').href = enlace;
-</script>
+<script src="eliminar-cuenta.js" defer></script>
 </body>
 </html>
