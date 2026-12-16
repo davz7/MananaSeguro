@@ -33,15 +33,15 @@ import { createLogger, errorBody } from './_lib/logger.js'
 import { withSession } from './_lib/session.js'
 import { datosDeOrden, llamarEtherfuse } from './_lib/etherfuse.js'
 import { nuncaExistioEnEtherfuse, resolverOrdenCreando } from './_lib/ordenesDeposito.js'
+import { corsHeaders } from './_lib/cors.js'
 
 //  Constantes
 
-const CORS_HEADERS = {
-  'Content-Type': 'application/json',
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-}
+const cabeceras = (event) =>
+  corsHeaders(event, {
+    methods: 'POST, OPTIONS',
+    headers: 'Content-Type, Authorization',
+  })
 
 // Identificador del activo CETES en Stellar
 // Formato: CODE:ISSUER — verificar en docs de Etherfuse para producción
@@ -54,7 +54,7 @@ const COLUMNAS_ORDEN = 'order_id, usuario_id, status, monto_mxn, deposit_clabe, 
 //  Respuestas
 
 function json(statusCode, body) {
-  return { statusCode, headers: CORS_HEADERS, body }
+  return { statusCode, body }
 }
 
 /** Orden lista: la CLABE a la que el usuario hace el SPEI. */
@@ -371,8 +371,12 @@ async function handlerConSesion(event, usuarioId) {
 }
 
 export async function handler(event, context) {
+  const headers = cabeceras(event)
   if (event.httpMethod === 'OPTIONS') {
-    return { statusCode: 200, headers: CORS_HEADERS, body: '' }
+    return { statusCode: 200, headers, body: '' }
   }
-  return withSession(handlerConSesion)(event, context)
+  return withSession(async (evt, usuarioId) => {
+    const res = await handlerConSesion(evt, usuarioId)
+    return { ...res, headers }
+  })(event, context)
 }

@@ -16,15 +16,9 @@ import { createLogger, errorBody } from './_lib/logger.js'
 import { createCustodialAccount } from './_lib/custody.js'
 import { issueSession } from './_lib/session.js'
 import { verificarTokenGoogle, GoogleConfigError } from './_lib/googleToken.js'
+import { corsHeaders } from './_lib/cors.js'
 
 //  Constantes 
-
-const CORS_HEADERS = {
-  'Content-Type': 'application/json',
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-}
 
 const STELLAR_NETWORK = 'TESTNET' // cambiar a 'PUBLIC' para mainnet
 
@@ -43,17 +37,21 @@ const STELLAR_NETWORK = 'TESTNET' // cambiar a 'PUBLIC' para mainnet
 
 export async function handler(event) {
   const log = createLogger('auth-google')
+  const headers = corsHeaders(event, {
+    methods: 'POST, OPTIONS',
+    headers: 'Content-Type, Authorization',
+  })
 
   // Preflight CORS
   if (event.httpMethod === 'OPTIONS') {
-    return { statusCode: 200, headers: CORS_HEADERS, body: '' }
+    return { statusCode: 200, headers, body: '' }
   }
 
   // Solo acepta POST
   if (event.httpMethod !== 'POST') {
     return {
       statusCode: 405,
-      headers: CORS_HEADERS,
+      headers,
       body: errorBody(log, 'Método no permitido'),
     }
   }
@@ -65,7 +63,7 @@ export async function handler(event) {
     log.error('Variables de Supabase no configuradas')
     return {
       statusCode: 500,
-      headers: CORS_HEADERS,
+      headers,
       body: errorBody(log, 'Error de configuración del servidor'),
     }
   }
@@ -74,7 +72,7 @@ export async function handler(event) {
     log.error('KMS_CUSTODY_KEY_ID no configurada')
     return {
       statusCode: 500,
-      headers: CORS_HEADERS,
+      headers,
       body: errorBody(log, 'Error de configuración del servidor'),
     }
   }
@@ -85,7 +83,7 @@ export async function handler(event) {
     log.error('GOOGLE_CLIENT_ID no configurada')
     return {
       statusCode: 500,
-      headers: CORS_HEADERS,
+      headers,
       body: errorBody(log, 'Error de configuración del servidor'),
     }
   }
@@ -94,7 +92,7 @@ export async function handler(event) {
     log.error('SESSION_SIGNING_KEY no configurada')
     return {
       statusCode: 500,
-      headers: CORS_HEADERS,
+      headers,
       body: errorBody(log, 'Error de configuración del servidor'),
     }
   }
@@ -108,7 +106,7 @@ export async function handler(event) {
   } catch (err) {
     return {
       statusCode: 400,
-      headers: CORS_HEADERS,
+      headers,
       body: errorBody(log, `Body inválido: ${err.message}`),
     }
   }
@@ -122,14 +120,14 @@ export async function handler(event) {
       log.error('Configuración de Google inválida', { detail: err.message })
       return {
         statusCode: 500,
-        headers: CORS_HEADERS,
+        headers,
         body: errorBody(log, 'Error de configuración del servidor'),
       }
     }
     log.warn('Token inválido', { detail: err.message })
     return {
       statusCode: 401,
-      headers: CORS_HEADERS,
+      headers,
       body: errorBody(log, `Autenticación fallida: ${err.message}`),
     }
   }
@@ -159,7 +157,7 @@ export async function handler(event) {
       log.info('Usuario existente', { usuarioId: usuarioExistente.id })
       return {
         statusCode: 200,
-        headers: CORS_HEADERS,
+        headers,
         body: JSON.stringify({
           usuario: {
             id: usuarioExistente.id,
@@ -213,7 +211,7 @@ export async function handler(event) {
 
     return {
       statusCode: 201,
-      headers: CORS_HEADERS,
+      headers,
       body: JSON.stringify({
         usuario: {
           id: usuarioCreado.id,
@@ -234,7 +232,7 @@ export async function handler(event) {
     log.error('Error inesperado', { detail: err.message })
     return {
       statusCode: 500,
-      headers: CORS_HEADERS,
+      headers,
       body: errorBody(log, 'Error interno del servidor'),
     }
   }

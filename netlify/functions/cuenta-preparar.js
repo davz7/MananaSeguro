@@ -26,13 +26,13 @@ import {
   leerRaizHorizonReal,
   prepararCuenta,
 } from './_lib/fondeoTestnet.js'
+import { corsHeaders } from './_lib/cors.js'
 
-const CORS_HEADERS = {
-  'Content-Type': 'application/json',
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-}
+const cabeceras = (event) =>
+  corsHeaders(event, {
+    methods: 'POST, OPTIONS',
+    headers: 'Content-Type, Authorization',
+  })
 
 export const HTTP_POR_CODIGO = {
   IN_PROGRESS: 409,
@@ -62,12 +62,12 @@ const MENSAJES = {
   INTERNAL: 'Ocurrió un error inesperado.',
 }
 
-function respuesta(statusCode, cuerpo) {
-  return { statusCode, headers: CORS_HEADERS, body: JSON.stringify(cuerpo) }
+function respuesta(headers, statusCode, cuerpo) {
+  return { statusCode, headers, body: JSON.stringify(cuerpo) }
 }
 
-function error(codigo) {
-  return respuesta(HTTP_POR_CODIGO[codigo] ?? 500, {
+function error(headers, codigo) {
+  return respuesta(headers, HTTP_POR_CODIGO[codigo] ?? 500, {
     ok: false,
     code: codigo,
     message: MENSAJES[codigo] ?? MENSAJES.INTERNAL,
@@ -94,19 +94,20 @@ export function dependenciasReales() {
 export function crearHandler(obtenerDependencias = dependenciasReales) {
   async function handlerConSesion(event, usuarioId) {
     const log = createLogger('cuenta-preparar')
+    const headers = cabeceras(event)
 
     if (event.httpMethod !== 'POST') {
-      return respuesta(405, { ok: false, code: 'INTERNAL' })
+      return respuesta(headers, 405, { ok: false, code: 'INTERNAL' })
     }
 
     if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) {
       log.error('Variables de Supabase no configuradas')
-      return error('INTERNAL')
+      return error(headers, 'INTERNAL')
     }
 
     try {
       const r = await prepararCuenta(usuarioId, { ...obtenerDependencias(), log })
-      return respuesta(200, r)
+      return respuesta(headers, 200, r)
     } catch (err) {
       const codigo = err instanceof FondeoError ? err.code : 'INTERNAL'
       if (HTTP_POR_CODIGO[codigo] >= 500) {
@@ -114,13 +115,13 @@ export function crearHandler(obtenerDependencias = dependenciasReales) {
       } else {
         log.warn('Preparación de cuenta no completada', { code: codigo })
       }
-      return error(codigo)
+      return error(headers, codigo)
     }
   }
 
   return async function handler(event, context) {
     if (event.httpMethod === 'OPTIONS') {
-      return { statusCode: 200, headers: CORS_HEADERS, body: '' }
+      return { statusCode: 200, headers: cabeceras(event), body: '' }
     }
     return withSession(handlerConSesion)(event, context)
   }

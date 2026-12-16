@@ -8,15 +8,15 @@
 import { createClient } from '@supabase/supabase-js'
 import { createLogger, errorBody } from './_lib/logger.js'
 import { withSession } from './_lib/session.js'
+import { corsHeaders } from './_lib/cors.js'
 
 //  Constantes 
 
-const CORS_HEADERS = {
-  'Content-Type': 'application/json',
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-}
+const cabeceras = (event) =>
+  corsHeaders(event, {
+    methods: 'POST, OPTIONS',
+    headers: 'Content-Type, Authorization',
+  })
 
 const ETHERFUSE_BASE =
   process.env.ETHERFUSE_ENV === 'production'
@@ -71,11 +71,12 @@ async function llamarEtherfuse(path, method, body) {
 
 async function handlerConSesion(event, usuarioId) {
   const log = createLogger('etherfuse-onboarding')
+  const headers = cabeceras(event)
 
   if (event.httpMethod !== 'POST') {
     return {
       statusCode: 405,
-      headers: CORS_HEADERS,
+      headers,
       body: errorBody(log, 'Método no permitido'),
     }
   }
@@ -87,7 +88,7 @@ async function handlerConSesion(event, usuarioId) {
     log.error('Variables de entorno faltantes')
     return {
       statusCode: 500,
-      headers: CORS_HEADERS,
+      headers,
       body: errorBody(log, 'Error de configuración del servidor'),
     }
   }
@@ -111,7 +112,7 @@ async function handlerConSesion(event, usuarioId) {
     if (error || !usuario) {
       return {
         statusCode: 404,
-        headers: CORS_HEADERS,
+        headers,
         body: errorBody(log, 'Usuario no encontrado'),
       }
     }
@@ -120,7 +121,7 @@ async function handlerConSesion(event, usuarioId) {
     if (usuario.kyc_status === 'approved' && usuario.bank_account_status === 'active') {
       return {
         statusCode: 200,
-        headers: CORS_HEADERS,
+        headers,
         body: JSON.stringify({
           yaCompletado: true,
           kycStatus: usuario.kyc_status,
@@ -153,7 +154,7 @@ async function handlerConSesion(event, usuarioId) {
 
     return {
       statusCode: 200,
-      headers: CORS_HEADERS,
+      headers,
       body: JSON.stringify({
         onboardingUrl: etherfuseRes.presigned_url,
         // El usuario tiene 15 minutos para completar el onboarding
@@ -166,15 +167,16 @@ async function handlerConSesion(event, usuarioId) {
     log.error('Error generando onboarding', { detail: err.message })
     return {
       statusCode: 500,
-      headers: CORS_HEADERS,
+      headers,
       body: errorBody(log, `Error al generar URL de onboarding: ${err.message}`),
     }
   }
 }
 
 export async function handler(event, context) {
+  const headers = cabeceras(event)
   if (event.httpMethod === 'OPTIONS') {
-    return { statusCode: 200, headers: CORS_HEADERS, body: '' }
+    return { statusCode: 200, headers, body: '' }
   }
   return withSession(handlerConSesion)(event, context)
 }

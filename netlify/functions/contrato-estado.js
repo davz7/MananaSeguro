@@ -11,19 +11,13 @@ import { createLogger } from './_lib/logger.js'
 import { withSession } from './_lib/session.js'
 import { CONTRACT_ID, NETWORK_PASSPHRASE, USDC_CONTRACT_ID, obtenerRpc } from './_lib/soroban.js'
 import { leerEstadoContrato, LecturaError } from './_lib/lecturaContrato.js'
+import { corsHeaders } from './_lib/cors.js'
 
-const CORS_HEADERS = {
-  'Content-Type': 'application/json',
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-}
-
-const respuesta = (statusCode, cuerpo) => ({
-  statusCode,
-  headers: CORS_HEADERS,
-  body: JSON.stringify(cuerpo),
-})
+const cabeceras = (event) =>
+  corsHeaders(event, {
+    methods: 'GET, OPTIONS',
+    headers: 'Content-Type, Authorization',
+  })
 
 export function dependenciasReales() {
   return {
@@ -41,6 +35,11 @@ export function dependenciasReales() {
 export function crearHandler(obtenerDependencias = dependenciasReales) {
   async function conSesion(event, usuarioId) {
     const log = createLogger('contrato-estado')
+    const respuesta = (statusCode, cuerpo) => ({
+      statusCode,
+      headers: cabeceras(event),
+      body: JSON.stringify(cuerpo),
+    })
 
     if (event.httpMethod !== 'GET') {
       return respuesta(405, { ok: false, code: 'INTERNAL', message: 'Método no permitido' })
@@ -79,7 +78,7 @@ export function crearHandler(obtenerDependencias = dependenciasReales) {
   }
 
   return async function handler(event, context) {
-    if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: CORS_HEADERS, body: '' }
+    if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: cabeceras(event), body: '' }
     return withSession(conSesion)(event, context)
   }
 }
