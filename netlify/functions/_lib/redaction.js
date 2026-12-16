@@ -129,10 +129,11 @@ export function redactStringValue(value) {
   if (/^Bearer\s+/i.test(value)) {
     return 'Bearer [REDACTED]'
   }
-  if (/^[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+$/.test(value)) {
-    return '[REDACTED_JWT]'
-  }
-  return redactSensitiveUrlParams(value)
+  const withRedactedJwts = value.replace(
+    /(^|[^A-Za-z0-9_-])(eyJ[A-Za-z0-9_-]{7,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})(?=$|[^A-Za-z0-9_-])/g,
+    (_, prefix) => prefix + '[REDACTED_JWT]',
+  )
+  return redactSensitiveUrlParams(withRedactedJwts)
 }
 
 /**
