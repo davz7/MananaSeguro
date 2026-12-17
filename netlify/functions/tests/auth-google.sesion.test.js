@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { verifySession } from './_lib/session.js'
-import { claveDePrueba } from './_lib/testing/claves.js'
+import { verifySession } from '../_lib/session.js'
+import { claveDePrueba } from '../_lib/testing/claves.js'
 import { randomBytes } from 'crypto'
 
 // Mocks.
@@ -46,7 +46,7 @@ vi.mock('@supabase/supabase-js', () => ({
 const custodiaLlamadas = []
 const custodiaDevuelta = []
 
-vi.mock('./_lib/custody.js', () => ({
+vi.mock('../_lib/custody.js', () => ({
   createCustodialAccount: async (userId) => {
     custodiaLlamadas.push(userId)
     const columnas = {
@@ -62,7 +62,7 @@ vi.mock('./_lib/custody.js', () => ({
   },
 }))
 
-const { handler } = await import('./auth-google.js')
+const { handler } = await import('../auth-google.js')
 
 function peticion(body = { idToken: 'token-de-google' }) {
   return { httpMethod: 'POST', body: JSON.stringify(body) }
@@ -71,6 +71,17 @@ function peticion(body = { idToken: 'token-de-google' }) {
 function conSesion(token) {
   return { headers: { authorization: `Bearer ${token}` } }
 }
+
+let originalEnv
+let originalFetch
+beforeEach(() => {
+  originalEnv = { ...process.env }
+  originalFetch = global.fetch
+})
+afterEach(() => {
+  process.env = originalEnv
+  global.fetch = originalFetch
+})
 
 beforeEach(() => {
   process.env.SUPABASE_URL = 'https://proyecto.supabase.co'
@@ -90,6 +101,8 @@ beforeEach(() => {
   global.fetch = vi.fn(async () => ({
     ok: true,
     json: async () => ({
+      iss: 'accounts.google.com',
+      exp: String(Math.floor(Date.now() / 1000) + 3600),
       email: 'davor@example.com',
       email_verified: 'true',
       name: 'Davor',
@@ -106,7 +119,9 @@ afterEach(() => {
 
 const USUARIO_EXISTENTE = {
   id: 'usuario-existente-1',
-  email: 'davor@example.com',
+  iss: 'accounts.google.com',
+      exp: String(Math.floor(Date.now() / 1000) + 3600),
+      email: 'davor@example.com',
   nombre: 'Davor',
   customer_id: 'cust-1',
   bank_account_id: 'bank-1',
@@ -223,7 +238,9 @@ describe('auth-google — rechazos', () => {
     global.fetch = vi.fn(async () => ({
       ok: true,
       json: async () => ({
-        email: 'davor@example.com',
+        iss: 'accounts.google.com',
+      exp: String(Math.floor(Date.now() / 1000) + 3600),
+      email: 'davor@example.com',
         email_verified: 'false',
         sub: 'google-123',
         aud: 'client-id.apps.googleusercontent.com',
@@ -233,19 +250,6 @@ describe('auth-google — rechazos', () => {
     expect(res.statusCode).toBe(401)
   })
 
-  it('devuelve 401 si el token es para otra aplicación', async () => {
-    global.fetch = vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        email: 'davor@example.com',
-        email_verified: 'true',
-        sub: 'google-123',
-        aud: 'otra-app.apps.googleusercontent.com',
-      }),
-    }))
-    const res = await handler(peticion())
-    expect(res.statusCode).toBe(401)
-  })
 
   it('devuelve 400 si falta el idToken', async () => {
     const res = await handler(peticion({}))

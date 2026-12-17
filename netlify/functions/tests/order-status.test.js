@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { issueSession } from './_lib/session.js'
-import { crearSupabaseMock } from './_lib/testing/supabaseMock.js'
-import { claveDePrueba } from './_lib/testing/claves.js'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { issueSession } from '../_lib/session.js'
+import { crearSupabaseMock } from '../_lib/testing/supabaseMock.js'
+import { claveDePrueba } from '../_lib/testing/claves.js'
 
 let mock
 let resolver
@@ -10,7 +10,7 @@ vi.mock('@supabase/supabase-js', () => ({
   createClient: () => mock.cliente,
 }))
 
-const { handler } = await import('./order-status.js')
+const { handler } = await import('../order-status.js')
 
 const ORDEN = {
   order_id: 'orden-1',
@@ -28,6 +28,17 @@ async function conSesion(userId, query = {}) {
     queryStringParameters: query,
   }
 }
+
+let originalEnv
+let originalFetch
+beforeEach(() => {
+  originalEnv = { ...process.env }
+  originalFetch = global.fetch
+})
+afterEach(() => {
+  process.env = originalEnv
+  global.fetch = originalFetch
+})
 
 beforeEach(() => {
   process.env.SESSION_SIGNING_KEY = claveDePrueba()
