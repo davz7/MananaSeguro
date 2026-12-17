@@ -9,7 +9,7 @@ import {
   redactRequestHeaders,
   redactBreadcrumbs,
   redactExceptions,
-} from '../../netlify/functions/_lib/redaction.js'
+} from '../../shared/redaction.js'
 
 export function beforeSend(event) {
   if (event.user) {

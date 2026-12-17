@@ -16,7 +16,7 @@ import {
   redactBreadcrumbs,
   redactExceptionValue,
   redactExceptions,
-} from './redaction.js'
+} from '../../../shared/redaction.js'
 
 // Helper para generar una semilla de prueba con forma válida (nunca real)
 export function makeTestSeed() {

@@ -2,10 +2,10 @@ import { describe, it, expect } from 'vitest'
 import { Buffer } from 'node:buffer'
 import { randomBytes } from 'node:crypto'
 import { beforeSend } from './sentry.vite.js'
-import { REDACTED } from '../../netlify/functions/_lib/redaction.js'
+import { REDACTED } from '../../shared/redaction.js'
 
 // Helper para generar una semilla de prueba con forma válida (nunca real)
-// Copiada de netlify/functions/_lib/redaction.test.js para evitar acoplar apps
+// Copiada de la prueba de redacción para evitar acoplar las aplicaciones
 function makeTestSeed() {
   // S + [A-D] + 54 caracteres base32
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
@@ -18,7 +18,7 @@ function makeTestSeed() {
 
 // Helper para generar un JWT falso en tiempo de ejecución (evita gitleaks)
 // Une 3 partes con '.'; cada parte por separado no coincide con el patrón JWT
-// Copiada de netlify/functions/_lib/redaction.test.js para evitar acoplar apps
+// Copiada de la prueba de redacción para evitar acoplar las aplicaciones
 function makeTestJwt() {
   const part1 = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')
   const part2 = randomBytes(24).toString('base64url')
