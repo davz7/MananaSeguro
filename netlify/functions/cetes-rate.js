@@ -13,18 +13,19 @@
 // del token en Stellar da resultados incorrectos (~14%).
 
 import { withSentry, Sentry, flushSentry } from "./_lib/sentry.node.js";
-
-const CORS_HEADERS = {
-  'Content-Type': 'application/json',
-  'Access-Control-Allow-Origin': '*',
-}
+import { corsHeaders } from "./_lib/cors.js";
 
 // Spread que cobra Etherfuse sobre la tasa bruta de CETES
 // Basado en observación: Banxico 6.5% - Etherfuse 5.6% = 0.9%
 // Ajustar si Etherfuse cambia su modelo de comisiones
 const ETHERFUSE_SPREAD = 0.9
 
-async function handlerImpl() {
+async function handlerImpl(event) {
+  const headers = corsHeaders(event)
+
+  if (event?.httpMethod === 'OPTIONS') {
+    return { statusCode: 200, headers, body: '' }
+  }
 
   // ── Banxico SIE API — SF43936 = CETES 28 días tasa de rendimiento ──────────
   try {
@@ -55,7 +56,7 @@ async function handlerImpl() {
 
     return {
       statusCode: 200,
-      headers: CORS_HEADERS,
+      headers,
       body: JSON.stringify({
         // "rate" es lo que usa useEtherfuseRate como cetesRate
         // El hook luego resta el 1% de comisión de Mañana Seguro para dar userRate
@@ -77,7 +78,7 @@ async function handlerImpl() {
     // Banxico actualiza CETES cada semana (subasta del martes)
     return {
       statusCode: 200,
-      headers: CORS_HEADERS,
+      headers,
       body: JSON.stringify({
         rate: 6.5,           // tasa bruta de Banxico
         tasaBruta: 6.5,

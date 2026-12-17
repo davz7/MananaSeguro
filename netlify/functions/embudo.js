@@ -13,14 +13,18 @@ import { createClient } from '@supabase/supabase-js'
 import { createLogger } from './_lib/logger.js'
 import { withSession } from './_lib/session.js'
 import { calcularEmbudo, tokenTableroValido, validarEvento } from './_lib/embudo.js'
+import { corsHeaders } from './_lib/cors.js'
 
-const CORS = {
-  'Content-Type': 'application/json',
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-tablero-token',
-}
-const resp = (statusCode, cuerpo) => ({ statusCode, headers: CORS, body: JSON.stringify(cuerpo) })
+const cabeceras = (event) =>
+  corsHeaders(event, {
+    methods: 'GET, POST, OPTIONS',
+    headers: 'Content-Type, Authorization, x-tablero-token',
+  })
+const resp = (event, statusCode, cuerpo) => ({
+  statusCode,
+  headers: cabeceras(event),
+  body: JSON.stringify(cuerpo),
+})
 
 export function crearHandler(obtenerSupabase = () =>
   createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY, {
@@ -32,10 +36,10 @@ export function crearHandler(obtenerSupabase = () =>
     try {
       cuerpo = JSON.parse(event.body || '{}')
     } catch {
-      return resp(400, { ok: false, error: 'El cuerpo no es JSON válido' })
+      return resp(event, 400, { ok: false, error: 'El cuerpo no es JSON válido' })
     }
     const v = validarEvento(cuerpo)
-    if (!v.ok) return resp(400, { ok: false, error: v.error })
+    if (!v.ok) return resp(event, 400, { ok: false, error: v.error })
 
     // Idempotente: la misma instalación y paso cuentan una sola vez.
     const { error } = await obtenerSupabase()
@@ -43,38 +47,38 @@ export function crearHandler(obtenerSupabase = () =>
       .upsert(v.evento, { onConflict: 'instalacion_id,paso', ignoreDuplicates: true })
     if (error) {
       log.error('No se pudo registrar el evento', { paso: v.evento.paso, detail: error.message })
-      return resp(500, { ok: false, error: 'No se pudo registrar el evento' })
+      return resp(event, 500, { ok: false, error: 'No se pudo registrar el evento' })
     }
-    return resp(200, { ok: true })
+    return resp(event, 200, { ok: true })
   }
 
   async function resumen(event) {
     const log = createLogger('embudo')
     const token = event.headers?.['x-tablero-token'] ?? event.headers?.['X-Tablero-Token']
     if (!tokenTableroValido(token)) {
-      return resp(401, { ok: false, error: 'Token del tablero inválido' })
+      return resp(event, 401, { ok: false, error: 'Token del tablero inválido' })
     }
     const { data, error } = await obtenerSupabase()
       .from('embudo_resumen')
       .select('paso, instalaciones')
     if (error) {
       log.error('No se pudo leer el resumen', { detail: error.message })
-      return resp(500, { ok: false, error: 'No se pudo leer el embudo' })
+      return resp(event, 500, { ok: false, error: 'No se pudo leer el embudo' })
     }
-    return resp(200, { ok: true, pasos: calcularEmbudo(data ?? []), generadoEn: new Date().toISOString() })
+    return resp(event, 200, { ok: true, pasos: calcularEmbudo(data ?? []), generadoEn: new Date().toISOString() })
   }
 
   const registrarConSesion = withSession((event) => registrar(event))
 
   return async function handler(event, context) {
-    if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: CORS, body: '' }
+    if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: cabeceras(event), body: '' }
     if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) {
-      return resp(500, { ok: false, error: 'Error de configuración del servidor' })
+      return resp(event, 500, { ok: false, error: 'Error de configuración del servidor' })
     }
     const ruta = event.path ?? ''
     if (event.httpMethod === 'GET' && ruta.endsWith('/resumen')) return resumen(event)
     if (event.httpMethod === 'POST') return registrarConSesion(event, context)
-    return resp(405, { ok: false, error: 'Método no permitido' })
+    return resp(event, 405, { ok: false, error: 'Método no permitido' })
   }
 }
 

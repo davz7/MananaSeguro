@@ -1,15 +1,16 @@
 import { withSentry, Sentry, flushSentry } from "./_lib/sentry.node.js";
+import { corsHeaders } from "./_lib/cors.js";
 // netlify/functions/exchange-rate.js
 // Tipo de cambio USD → MXN en tiempo real desde Banxico SIE API
 // Serie SF43186 = Tipo de cambio peso mexicano / dólar americano (FIX)
 // Publicado por Banxico cada día hábil
 
-const CORS_HEADERS = {
-  'Content-Type': 'application/json',
-  'Access-Control-Allow-Origin': '*',
-}
+async function handlerImpl(event) {
+  const headers = corsHeaders(event)
 
-async function handlerImpl() {
+  if (event?.httpMethod === 'OPTIONS') {
+    return { statusCode: 200, headers, body: '' }
+  }
   try {
     const banxicoToken = process.env.BANXICO_TOKEN
     if (!banxicoToken) throw new Error('BANXICO_TOKEN no configurado')
@@ -32,7 +33,7 @@ async function handlerImpl() {
 
     return {
       statusCode: 200,
-      headers: CORS_HEADERS,
+      headers,
       body: JSON.stringify({
         usdMxn: parseFloat(rate.toFixed(4)),
         fecha: ultimo.fecha,
@@ -45,7 +46,7 @@ async function handlerImpl() {
     await flushSentry(2000)
     return {
       statusCode: 200,
-      headers: CORS_HEADERS,
+      headers,
       body: JSON.stringify({
         usdMxn: 17.50,
         source: 'fallback',

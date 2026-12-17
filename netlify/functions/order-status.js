@@ -12,13 +12,13 @@ import { createClient } from '@supabase/supabase-js'
 import { createLogger, errorBody } from './_lib/logger.js'
 import { withSession } from './_lib/session.js'
 import { nuncaExistioEnEtherfuse, resolverOrdenCreando, ORDEN_EN_CURSO_MS } from './_lib/ordenesDeposito.js'
+import { corsHeaders } from './_lib/cors.js'
 
-const CORS_HEADERS = {
-  'Content-Type': 'application/json',
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-}
+const cabeceras = (event) =>
+  corsHeaders(event, {
+    methods: 'GET, OPTIONS',
+    headers: 'Content-Type, Authorization',
+  })
 
 // Cuántas órdenes `creando` se intentan resolver por petición. Se consultan
 // en paralelo y cada consulta a Etherfuse tiene su propio tiempo límite,
@@ -45,9 +45,10 @@ async function resolverPendientes(supabase, filas, log) {
 
 async function handlerConSesion(event, usuarioId) {
   const log = createLogger('order-status')
+  const headers = cabeceras(event)
 
   if (event.httpMethod !== 'GET') {
-    return { statusCode: 405, headers: CORS_HEADERS, body: errorBody(log, 'Método no permitido') }
+    return { statusCode: 405, headers, body: errorBody(log, 'Método no permitido') }
   }
 
   const { orderId } = event.queryStringParameters || {}
@@ -73,7 +74,7 @@ async function handlerConSesion(event, usuarioId) {
     if (error || !data) {
       return {
         statusCode: 404,
-        headers: CORS_HEADERS,
+        headers,
         body: errorBody(log, 'Orden no encontrada'),
       }
     }
@@ -82,7 +83,7 @@ async function handlerConSesion(event, usuarioId) {
 
     return {
       statusCode: 200,
-      headers: CORS_HEADERS,
+      headers,
       body: JSON.stringify({
         orderId: orden.order_id,
         status: orden.status,
@@ -105,7 +106,7 @@ async function handlerConSesion(event, usuarioId) {
     log.error('Error consultando órdenes', { usuarioId, detail: error.message })
     return {
       statusCode: 500,
-      headers: CORS_HEADERS,
+      headers,
       body: errorBody(log, error.message),
     }
   }
@@ -121,7 +122,7 @@ async function handlerConSesion(event, usuarioId) {
 
   return {
     statusCode: 200,
-    headers: CORS_HEADERS,
+    headers,
     body: JSON.stringify({
       ordenes: filas,
       totalMxn,
@@ -131,8 +132,9 @@ async function handlerConSesion(event, usuarioId) {
 }
 
 export async function handler(event, context) {
+  const headers = cabeceras(event)
   if (event.httpMethod === 'OPTIONS') {
-    return { statusCode: 200, headers: CORS_HEADERS, body: '' }
+    return { statusCode: 200, headers, body: '' }
   }
   return withSession(handlerConSesion)(event, context)
 }

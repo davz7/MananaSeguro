@@ -18,13 +18,13 @@
 import { createClient } from '@supabase/supabase-js'
 import { createLogger, errorBody, withRequestId } from './_lib/logger.js'
 import { withSession } from './_lib/session.js'
+import { corsHeaders } from './_lib/cors.js'
 
-const CORS_HEADERS = {
-  'Content-Type': 'application/json',
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-}
+const cabeceras = (event) =>
+  corsHeaders(event, {
+    methods: 'GET, POST, PATCH, DELETE, OPTIONS',
+    headers: 'Content-Type, Authorization',
+  })
 
 //  Validaciones ─
 
@@ -324,6 +324,7 @@ async function handleDelete(event, usuarioId) {
 
 async function handlerConSesion(event, usuarioId) {
   const log = createLogger('metas')
+  const headers = cabeceras(event)
 
   try {
     let result
@@ -336,18 +337,18 @@ async function handlerConSesion(event, usuarioId) {
       default:
         return {
           statusCode: 405,
-          headers: CORS_HEADERS,
+          headers,
           body: errorBody(log, 'Método no permitido'),
         }
     }
 
-    return { ...withRequestId(log, result), headers: CORS_HEADERS }
+    return { ...withRequestId(log, result), headers }
 
   } catch (err) {
     log.error('Error inesperado', { detail: err.message })
     return {
       statusCode: 500,
-      headers: CORS_HEADERS,
+      headers,
       body: errorBody(log, 'Error interno del servidor', {
         detalle: process.env.ETHERFUSE_ENV === 'sandbox' ? err.message : undefined,
       }),
@@ -359,7 +360,7 @@ async function handlerConSesion(event, usuarioId) {
 // respondería 401 y el navegador bloquearía toda petición real después.
 export async function handler(event, context) {
   if (event.httpMethod === 'OPTIONS') {
-    return { statusCode: 200, headers: CORS_HEADERS, body: '' }
+    return { statusCode: 200, headers: cabeceras(event), body: '' }
   }
   return withSession(handlerConSesion)(event, context)
 }

@@ -20,13 +20,13 @@ import {
 } from './_lib/soroban.js'
 import { assertPuedeOperar, CuentaInactivaError } from './_lib/cuenta.js'
 import { withSentry, Sentry, flushSentry } from './_lib/sentry.node.js'
+import { corsHeaders } from './_lib/cors.js'
 
-const CORS_HEADERS = {
-  'Content-Type': 'application/json',
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-}
+const cabeceras = (event) =>
+  corsHeaders(event, {
+    methods: 'POST, OPTIONS',
+    headers: 'Content-Type, Authorization',
+  })
 
 // Mapa de código de error a estado HTTP. La lista es la misma que recibió
 // el frontend en el contrato de la interfaz de firma.
@@ -80,7 +80,7 @@ export const VENCIMIENTO_TX_MS = (TIMEOUT_TX_SEGUNDOS + 60) * 1000
 export const ABANDONO_SIN_HASH_MS = 2 * 60 * 1000
 
 function respuesta(statusCode, cuerpo) {
-  return { statusCode, headers: CORS_HEADERS, body: JSON.stringify(cuerpo) }
+  return { statusCode, body: JSON.stringify(cuerpo) }
 }
 
 function error(codigo, detalle, extra = {}) {
@@ -330,10 +330,14 @@ async function marcarFallido(supabase, idempotencyKey, codigo) {
 }
 
 async function handlerImpl(event, context) {
+  const headers = cabeceras(event)
   if (event.httpMethod === 'OPTIONS') {
-    return { statusCode: 200, headers: CORS_HEADERS, body: '' }
+    return { statusCode: 200, headers, body: '' }
   }
-  return withSession(handlerConSesion)(event, context)
+  return withSession(async (evt, usuarioId) => {
+    const res = await handlerConSesion(evt, usuarioId)
+    return { ...res, headers }
+  })(event, context)
 }
 
 export const handler = withSentry(handlerImpl)
