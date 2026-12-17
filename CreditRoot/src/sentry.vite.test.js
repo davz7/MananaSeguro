@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { Buffer } from 'node:buffer'
 import { randomBytes } from 'node:crypto'
 import { beforeSend } from './sentry.vite.js'
 import { REDACTED } from '../../netlify/functions/_lib/redaction.js'
@@ -19,7 +20,7 @@ function makeTestSeed() {
 // Une 3 partes con '.'; cada parte por separado no coincide con el patrón JWT
 // Copiada de netlify/functions/_lib/redaction.test.js para evitar acoplar apps
 function makeTestJwt() {
-  const part1 = randomBytes(16).toString('base64url')
+  const part1 = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')
   const part2 = randomBytes(24).toString('base64url')
   const part3 = randomBytes(32).toString('base64url')
   return [part1, part2, part3].join('.')

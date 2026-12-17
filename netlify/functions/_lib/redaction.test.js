@@ -32,7 +32,7 @@ export function makeTestSeed() {
 // Helper para generar un JWT falso en tiempo de ejecución (evita gitleaks)
 // Une 3 partes con '.'; cada parte por separado no coincide con el patrón JWT
 export function makeTestJwt() {
-  const part1 = randomBytes(16).toString('base64url')
+  const part1 = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')
   const part2 = randomBytes(24).toString('base64url')
   const part3 = randomBytes(32).toString('base64url')
   return [part1, part2, part3].join('.')
@@ -85,6 +85,19 @@ describe('redaction.js — redactStringValue', () => {
   it('redacta JWT de 3 partes', () => {
     const jwt = makeTestJwt()
     expect(redactStringValue(jwt)).toBe('[REDACTED_JWT]')
+  })
+
+  it('redacta JWTs dentro de una frase y conserva el resto del texto', () => {
+    const jwt = makeTestJwt()
+    expect(redactStringValue('Authorization failed for ' + jwt + ': token expired')).toBe(
+      'Authorization failed for [REDACTED_JWT]: token expired',
+    )
+  })
+
+  it('no redacta nombres de dominio ni versiones con puntos', () => {
+    expect(redactStringValue('api.example.com')).toBe('api.example.com')
+    expect(redactStringValue('v1.2.3')).toBe('v1.2.3')
+    expect(redactStringValue('file.name.js')).toBe('file.name.js')
   })
 
   it('redacta query params sensibles en URLs', () => {
