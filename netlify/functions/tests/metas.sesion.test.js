@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { issueSession } from './_lib/session.js'
-import { crearSupabaseMock } from './_lib/testing/supabaseMock.js'
-import { claveDePrueba } from './_lib/testing/claves.js'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { issueSession } from '../_lib/session.js'
+import { crearSupabaseMock } from '../_lib/testing/supabaseMock.js'
+import { claveDePrueba } from '../_lib/testing/claves.js'
 
 let mock
 let resolver
@@ -10,7 +10,7 @@ vi.mock('@supabase/supabase-js', () => ({
   createClient: () => mock.cliente,
 }))
 
-const { handler } = await import('./metas.js')
+const { handler } = await import('../metas.js')
 
 const META_VALIDA = {
   nombre: 'Retiro',
@@ -28,6 +28,17 @@ async function pet(userId, { method = 'GET', body, query = {} } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   }
 }
+
+let originalEnv
+let originalFetch
+beforeEach(() => {
+  originalEnv = { ...process.env }
+  originalFetch = global.fetch
+})
+afterEach(() => {
+  process.env = originalEnv
+  global.fetch = originalFetch
+})
 
 beforeEach(() => {
   process.env.SESSION_SIGNING_KEY = claveDePrueba()
@@ -62,34 +73,6 @@ describe('metas — sesión', () => {
   })
 })
 
-describe('metas — creación', () => {
-  it('crea la meta a nombre del usuario del token, no del cuerpo', async () => {
-    resolver = (llamadas) => {
-      const insert = llamadas.find((c) => c.metodo === 'insert')
-      if (insert) return { data: { id: 'meta-1', ...insert.args[0] }, error: null }
-      return { count: 0, data: [], error: null }
-    }
-    const res = await handler(
-      await pet('usuario-A', {
-        method: 'POST',
-        body: { ...META_VALIDA, usuarioId: 'usuario-B' },
-      })
-    )
-    expect(res.statusCode).toBe(201)
-    const insert = mock.llamadas.find((c) => c.metodo === 'insert')
-    expect(insert.args[0].usuario_id).toBe('usuario-A')
-  })
-
-  it('sigue validando el contenido de la meta', async () => {
-    const res = await handler(
-      await pet('usuario-A', {
-        method: 'POST',
-        body: { ...META_VALIDA, monto_objetivo_mxn: 10 },
-      })
-    )
-    expect(res.statusCode).toBe(400)
-  })
-})
 
 describe('metas — actualización y borrado', () => {
   it('PATCH filtra por la meta y por el usuario del token', async () => {

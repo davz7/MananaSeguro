@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { issueSession } from './_lib/session.js'
-import { crearSupabaseMock } from './_lib/testing/supabaseMock.js'
-import { claveDePrueba } from './_lib/testing/claves.js'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { issueSession } from '../_lib/session.js'
+import { crearSupabaseMock } from '../_lib/testing/supabaseMock.js'
+import { claveDePrueba } from '../_lib/testing/claves.js'
 
 let mock
 let resolver
@@ -10,7 +10,7 @@ vi.mock('@supabase/supabase-js', () => ({
   createClient: () => mock.cliente,
 }))
 
-const { handler } = await import('./etherfuse-deposit.js')
+const { handler } = await import('../etherfuse-deposit.js')
 
 const USUARIO_OK = {
   id: 'usuario-A',
@@ -31,6 +31,17 @@ async function pet(userId, body = { montoMxn: 500 }) {
   }
 }
 
+let originalEnv
+let originalFetch
+beforeEach(() => {
+  originalEnv = { ...process.env }
+  originalFetch = global.fetch
+})
+afterEach(() => {
+  process.env = originalEnv
+  global.fetch = originalFetch
+})
+
 beforeEach(() => {
   process.env.SESSION_SIGNING_KEY = claveDePrueba()
   process.env.SUPABASE_URL = 'https://proyecto.supabase.co'
@@ -39,16 +50,16 @@ beforeEach(() => {
   process.env.ETHERFUSE_ENV = 'sandbox'
 
   resolver = () => ({ data: USUARIO_OK, error: null })
-  mock = crearSupabaseMock((llamadas) => resolver(llamadas))
+  mock = crearSupabaseMock((llamadas) => llamadas.filter(c => c.metodo === 'from').at(-1).args[0] === 'usuarios' ? resolver(llamadas) : { data: null, error: null })
 
   // Etherfuse: quote y luego order.
   let n = 0
   global.fetch = vi.fn(async () => ({
     ok: true,
-    json: async () =>
+    text: async () => JSON.stringify(
       n++ === 0
         ? { quoteId: 'quote-1', targetAmount: '26', feeAmount: '5' }
-        : { onramp: { depositClabe: '646180000000000001', depositBankName: 'STP' } },
+        : { onramp: { depositClabe: '646180000000000001', depositBankName: 'STP' } }),
   }))
 })
 

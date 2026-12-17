@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { randomUUID } from 'crypto'
-import { issueSession } from './_lib/session.js'
-import { claveDePrueba } from './_lib/testing/claves.js'
+import { issueSession } from '../_lib/session.js'
+import { claveDePrueba } from '../_lib/testing/claves.js'
 
 // ---------------------------------------------------------------------
 // Supabase simulado con estado por tabla, suficiente para ejercitar la
@@ -61,16 +61,16 @@ vi.mock('@supabase/supabase-js', () => ({
 // La ejecución Soroban se prueba en _lib/soroban.test.js. Aquí solo
 // interesa el contrato del endpoint: idempotencia, códigos y sesión.
 let ejecutar
-vi.mock('./_lib/soroban.js', async () => {
-  const real = await vi.importActual('./_lib/soroban.js')
+vi.mock('../_lib/soroban.js', async () => {
+  const real = await vi.importActual('../_lib/soroban.js')
   return {
     ...real,
     ejecutarIntent: (...args) => ejecutar(...args),
   }
 })
 
-const { handler } = await import('./sign-intent.js')
-const { IntentError } = await import('./_lib/soroban.js')
+const { handler } = await import('../sign-intent.js')
+const { IntentError } = await import('../_lib/soroban.js')
 
 const INTENT = { type: 'deposit', amountUsdc: 500, lockYears: 20 }
 
@@ -82,6 +82,17 @@ async function pet(userId, cuerpo) {
     body: JSON.stringify(cuerpo),
   }
 }
+
+let originalEnv
+let originalFetch
+beforeEach(() => {
+  originalEnv = { ...process.env }
+  originalFetch = global.fetch
+})
+afterEach(() => {
+  process.env = originalEnv
+  global.fetch = originalFetch
+})
 
 beforeEach(() => {
   process.env.SESSION_SIGNING_KEY = claveDePrueba()
