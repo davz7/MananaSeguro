@@ -1,5 +1,10 @@
 import { randomUUID } from 'crypto'
-import { REDACTED, STELLAR_SEED_PATTERN, sanitizeString, isSecretKey } from './redaction.js'
+import {
+  REDACTED,
+  STELLAR_SEED_PATTERN,
+  sanitizeString,
+  isSecretKey,
+} from '../../../shared/redaction.js'
 
 const PII_KEY_PATTERN = /email|nombre|displayname/i
 

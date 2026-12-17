@@ -1,6 +1,5 @@
-// Reglas de redacción compartidas por el backend (netlify/functions) y
-// el frontend (CreditRoot). Este módulo no debe importar dependencias de
-// Node (p. ej. 'crypto'): debe ser portable a ambos entornos.
+// Reglas de redacción compartidas por el backend y el frontend. Este módulo
+// no debe importar dependencias de Node (p. ej. 'crypto'): debe ser portable.
 
 export const REDACTED = '[REDACTED]'
 

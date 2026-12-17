@@ -15,7 +15,7 @@ import {
   redactBreadcrumbs,
   redactExceptionValue,
   redactExceptions,
-} from './redaction.js'
+} from '../../../shared/redaction.js'
 
 export async function flushSentry(timeout = 2000) {
   try {
