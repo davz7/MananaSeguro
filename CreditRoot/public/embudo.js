@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id);
 const fmt = (n) => (n === null ? '–' : `${n.toLocaleString('es-MX')} %`);
 
 function token() { try { return sessionStorage.getItem('embudo-token'); } catch { return null; } }
-function guardarToken(t) { try { t ? sessionStorage.setItem('embudo-token', t) : sessionStorage.removeItem('embudo-token'); } catch {} }
+function guardarToken(t) { try { t ? sessionStorage.setItem('embudo-token', t) : sessionStorage.removeItem('embudo-token'); } catch { /* storage no disponible */ } }
 
 function mostrarError(msg) { $('error').textContent = msg; $('error').hidden = !msg; }
 
