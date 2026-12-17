@@ -17,6 +17,7 @@ import { DataAccount } from '../screens/DataAccount'
 import { DepositsScreen } from '../screens/DepositsScreen'
 import { AboutScreen } from '../screens/AboutScreen'
 import { BannerSinConexion } from '../components/BannerSinConexion'
+import { TestnetBadge } from '../components/TestnetBadge'
 import {
   SESION_EXPIRADA_EVENT,
   expirarSesion,
@@ -125,6 +126,7 @@ export function AppShell() {
   return (
     <>
     <BannerSinConexion />
+    <TestnetBadge />
     <Routes>
       {/*  Públicas  */}
       <Route path="/" element={
