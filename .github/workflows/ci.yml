@@ -206,3 +206,32 @@ jobs:
           name: gitleaks-report
           path: gitleaks.sarif
           if-no-files-found: ignore
+
+  # ---------------------------------------------------------------
+  # 5. Bot de Telegram — corre pytest sobre la lógica de proyecciones.
+  # ---------------------------------------------------------------
+  bot:
+    name: Telegram bot (pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: manana-seguro-bot
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: |
+            manana-seguro-bot/requirements.txt
+            manana-seguro-bot/requirements-dev.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Run tests
+        run: pytest
