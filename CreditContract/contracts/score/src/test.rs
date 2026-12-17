@@ -494,6 +494,33 @@ fn test_inicializar_dos_veces_falla_aun_con_el_mismo_admin() {
     );
 }
 
+#[test]
+fn test_operaciones_fallan_si_no_inicializado() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let usuario = Address::generate(&env);
+    let contrato_id = env.register(MananaSeguroContract, ());
+    let cliente = MananaSeguroContractClient::new(&env, &contrato_id);
+
+    assert_eq!(
+        cliente.try_depositar(&usuario, &100_000_000, &20),
+        Err(Ok(Error::NoInicializado))
+    );
+    assert_eq!(
+        cliente.try_retirar(&usuario),
+        Err(Ok(Error::NoInicializado))
+    );
+    assert_eq!(
+        cliente.try_solicitar_prestamo(&usuario, &10_000_000),
+        Err(Ok(Error::NoInicializado))
+    );
+    assert_eq!(
+        cliente.try_pagar_prestamo(&usuario),
+        Err(Ok(Error::NoInicializado))
+    );
+}
+
 // ─── TTL ──────────────────────────────────────────────────────────────────────
 
 #[test]
