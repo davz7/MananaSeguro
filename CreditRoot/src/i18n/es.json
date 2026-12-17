@@ -879,6 +879,14 @@
     "datosBancarios": "Datos bancarios",
     "titular": "Nombre del titular*",
     "banco": "Selecciona tu banco*",
+    "bancos": {
+      "bbva": "BBVA",
+      "santander": "Santander",
+      "banorte": "Banorte",
+      "citibanamex": "Citibanamex",
+      "hsbc": "HSBC",
+      "scotiabank": "Scotiabank"
+    },
     "cuenta": "Número de tarjeta o CLABE*",
     "beneficiario": "Beneficiario principal",
     "beneficiarioNombre": "Nombre completo del beneficiario*",
