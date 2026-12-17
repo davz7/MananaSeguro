@@ -34,6 +34,7 @@ import { withSession } from './_lib/session.js'
 import { datosDeOrden, llamarEtherfuse } from './_lib/etherfuse.js'
 import { nuncaExistioEnEtherfuse, resolverOrdenCreando } from './_lib/ordenesDeposito.js'
 import { corsHeaders } from './_lib/cors.js'
+import { assertPuedeOperar, CuentaInactivaError } from './_lib/cuenta.js'
 
 //  Constantes
 
@@ -214,12 +215,23 @@ async function handlerConSesion(event, usuarioId) {
     // ── Verificar usuario y estado de KYC ──
     const { data: usuario, error: errorUsuario } = await supabase
       .from('usuarios')
-      .select('id, email, customer_id, bank_account_id, stellar_public_key, kyc_status, bank_account_status')
+      .select('id, email, customer_id, bank_account_id, stellar_public_key, kyc_status, bank_account_status, deleted_at, key_destroyed_at')
       .eq('id', usuarioId)
       .single()
 
     if (errorUsuario || !usuario) {
       return json(404, errorBody(log, 'Usuario no encontrado'))
+    }
+
+    // ── Seguridad (SEC-04): una cuenta dada de baja o con su llave destruida
+    // no deposita, aunque presente un token válido emitido antes de la baja.
+    try {
+      assertPuedeOperar(usuario)
+    } catch (err) {
+      if (err instanceof CuentaInactivaError) {
+        return json(403, errorBody(log, err.message, { code: err.code }))
+      }
+      throw err
     }
 
     // ── Seguridad: bloquear depósito si KYC no está aprobado ─
