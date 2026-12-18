@@ -3,24 +3,12 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import LandingNavbar from './components/LandingNavbar'
 import Footer from './components/Footer'
-
-// TODO: reemplazar por catálogos reales (API / constantes)
-
-// TODO: estos datos pueden venir del backend
-const YEARS = Array.from({ length: 100 }, (_, i) => String(new Date().getFullYear() - i))
-const DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1))
-// Años de la meta; el texto ("10 años" / "10 years") sale de metaEstablecida.anios
-const GOALS = [5, 10, 15, 20]
-
-// Los textos de cada campo están en i18n: perfilMeta.<name>
-const SEGMENT_FIELDS = [
-  { name: 'ocupacion', options: [] },
-  { name: 'estudios', options: [] },
-  { name: 'ingreso', options: [] },
-  { name: 'genero', options: [] },
-  { name: 'estadoCivil', options: [] },
-  { name: 'residencia', options: [] },
-]
+import {
+  BIRTH_DAYS,
+  PROFILE_GOALS,
+  PROFILE_SEGMENT_FIELDS,
+  getBirthYears,
+} from '../data/profileCatalogs'
 
 const INITIAL_FORM = {
   anio: '',
@@ -73,7 +61,10 @@ export function PerfilMetaScreen({ onSubmit }) {
   // Opciones traducidas: el valor es el número (1-12 / años), el texto sale de i18n
   const monthOptions = t('perfilMeta.meses', { returnObjects: true })
     .map((label, i) => ({ value: String(i + 1), label }))
-  const goalOptions = GOALS.map((y) => ({ value: String(y), label: t('metaEstablecida.anios', { count: y }) }))
+  const goalOptions = PROFILE_GOALS.map(({ id, labelKey, count }) => ({
+    value: id,
+    label: t(labelKey, { count }),
+  }))
 
   const handleChange = (e) => {
     const { name, value } = e.target
@@ -145,9 +136,9 @@ export function PerfilMetaScreen({ onSubmit }) {
                   {t('perfilMeta.fechaNacimiento')}
                 </legend>
                 <div className="grid grid-cols-[1fr_1.4fr_1fr] gap-2">
-                  <SelectField name="anio" value={form.anio} onChange={handleChange} placeholder={t('perfilMeta.anio')} options={YEARS} />
+                  <SelectField name="anio" value={form.anio} onChange={handleChange} placeholder={t('perfilMeta.anio')} options={getBirthYears()} />
                   <SelectField name="mes" value={form.mes} onChange={handleChange} placeholder={t('perfilMeta.mes')} options={monthOptions} />
-                  <SelectField name="dia" value={form.dia} onChange={handleChange} placeholder={t('perfilMeta.dia')} options={DAYS} />
+                  <SelectField name="dia" value={form.dia} onChange={handleChange} placeholder={t('perfilMeta.dia')} options={BIRTH_DAYS} />
                 </div>
               </fieldset>
 
@@ -160,13 +151,13 @@ export function PerfilMetaScreen({ onSubmit }) {
                   {t('perfilMeta.segmentacionNota')}
                 </p>
                 <div className="flex flex-col gap-2">
-                  {SEGMENT_FIELDS.map((field) => (
+                  {PROFILE_SEGMENT_FIELDS.map((field) => (
                     <SelectField
-                      key={field.name}
-                      name={field.name}
-                      value={form[field.name]}
+                      key={field.id}
+                      name={field.id}
+                      value={form[field.id]}
                       onChange={handleChange}
-                      placeholder={t(`perfilMeta.${field.name}`)}
+                      placeholder={t(field.labelKey)}
                       options={field.options}
                     />
                   ))}

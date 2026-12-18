@@ -4,11 +4,7 @@ import { useTranslation } from 'react-i18next'
 import ardilla from '../assets/Ardilla_vector.png'
 import LandingNavbar from './components/LandingNavbar'
 import Footer from './components/Footer'
-
-// TODO: reemplazar por catálogos reales (API / constantes)
-const BANKS = ['BBVA', 'Santander', 'Banorte', 'Citibanamex', 'HSBC', 'Scotiabank']
-// Códigos de parentesco; el texto sale de i18n (dataAccount.relations.*), igual que en Datos de cuenta
-const RELATIONSHIPS = ['mother', 'father', 'spouse', 'child', 'sibling', 'other']
+import { PROFILE_BANKS, PROFILE_RELATIONSHIPS } from '../data/profileCatalogs'
 
 const INITIAL_FORM = {
   foto: null,
@@ -229,14 +225,26 @@ export function ProfileInfoScreen({ initialData = {}, onSubmit }) {
               {/* ---------- Datos bancarios ---------- */}
               <FormSection title={t('perfilInfo.datosBancarios')}>
                 <TextField name="titular" value={form.titular} onChange={handleChange} autoComplete="cc-name" label={t('perfilInfo.titular')} />
-                <SelectField name="banco" value={form.banco} onChange={handleChange} options={BANKS} label={t('perfilInfo.banco')} />
+                <SelectField
+                  name="banco"
+                  value={form.banco}
+                  onChange={handleChange}
+                  options={PROFILE_BANKS.map(({ id, labelKey }) => ({ value: id, label: t(labelKey) }))}
+                  label={t('perfilInfo.banco')}
+                />
                 <TextField name="cuenta" value={form.cuenta} onChange={handleChange} inputMode="numeric" autoComplete="off" label={t('perfilInfo.cuenta')} />
               </FormSection>
 
               {/* ---------- Beneficiario principal ---------- */}
               <FormSection title={t('perfilInfo.beneficiario')}>
                 <TextField name="beneficiarioNombre" value={form.beneficiarioNombre} onChange={handleChange} label={t('perfilInfo.beneficiarioNombre')} />
-                <SelectField name="beneficiarioParentesco" value={form.beneficiarioParentesco} onChange={handleChange} options={RELATIONSHIPS.map((r) => ({ value: r, label: t(`dataAccount.relations.${r}`) }))} label={t('perfilInfo.parentesco')} />
+                <SelectField
+                  name="beneficiarioParentesco"
+                  value={form.beneficiarioParentesco}
+                  onChange={handleChange}
+                  options={PROFILE_RELATIONSHIPS.map(({ id, labelKey }) => ({ value: id, label: t(labelKey) }))}
+                  label={t('perfilInfo.parentesco')}
+                />
                 <PhoneField name="beneficiarioTelefono" value={form.beneficiarioTelefono} onChange={handleChange} label={t('perfilInfo.beneficiarioTelefono')} />
               </FormSection>
 

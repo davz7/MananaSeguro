@@ -879,6 +879,14 @@
     "datosBancarios": "Bank details",
     "titular": "Account holder name*",
     "banco": "Select your bank*",
+    "bancos": {
+      "bbva": "BBVA",
+      "santander": "Santander",
+      "banorte": "Banorte",
+      "citibanamex": "Citibanamex",
+      "hsbc": "HSBC",
+      "scotiabank": "Scotiabank"
+    },
     "cuenta": "Card number or CLABE*",
     "beneficiario": "Primary beneficiary",
     "beneficiarioNombre": "Beneficiary's full name*",
