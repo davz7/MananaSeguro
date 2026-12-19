@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { MANANA_SEGURO_RATES } from '../data/retirementContent'
+import { readRateCache, writeRateCache } from '../utils/rateCache'
 
 const CACHE_KEY = 'manana_seguro_cetes_rate'
 const CACHE_TTL_MS = 1000 * 60 * 60 * 24
@@ -7,13 +8,13 @@ const FALLBACK_RATE = MANANA_SEGURO_RATES.cetesRate
 
 export function useEtherfuseRate() {
   const [state, setState] = useState(() => {
-    const cached = loadFromCache()
+    const cached = readRateCache(CACHE_KEY, CACHE_TTL_MS)
     if (cached) return buildState(cached.rate, true, new Date(cached.ts), false, null)
     return buildState(FALLBACK_RATE, false, null, true, null)
   })
 
   useEffect(() => {
-    const cached = loadFromCache()
+    const cached = readRateCache(CACHE_KEY, CACHE_TTL_MS)
     if (cached) return
 
     let cancelled = false
@@ -26,7 +27,7 @@ export function useEtherfuseRate() {
         const { rate } = await res.json()
         if (!rate || isNaN(rate)) throw new Error('Tasa inválida')
         if (cancelled) return
-        saveToCache(rate)
+        writeRateCache(CACHE_KEY, rate)
         setState(buildState(rate, true, new Date(), false, null))
       } catch (err) {
         if (cancelled) return
@@ -63,25 +64,3 @@ function buildState(cetesRate, isLive, lastUpdated, loading, error) {
     error,
   }
 }
-
-function loadFromCache() {
-  try {
-    const raw = localStorage.getItem(CACHE_KEY)
-    if (!raw) return null
-    const { rate, ts } = JSON.parse(raw)
-    if (Date.now() - ts > CACHE_TTL_MS) return null
-    return { rate, ts }
-  } catch { 
-    // cache corrupto o localStorage no disponible
-    return null 
-  }
-}
-
-function saveToCache(rate) {
-  try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ rate, ts: Date.now() }))
-  } catch {
-    // fallo silencioso , el cache es opcional
-  }
-}
-
